@@ -1,5 +1,5 @@
 ---
-name: odin-approval
+name: odin-order-approval
 description: |
   Odin 管控单审批流程 — 通过 Chrome AppleScript 自动化查看待审批工单列表、
   查看工单详情、执行审批（同意/拒绝）。需配合 chrome-applescript-automation skill 使用。
