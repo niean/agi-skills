@@ -21,6 +21,31 @@ metadata:
 用户要求审批工单、查看待审批列表、同意/拒绝管控单时加载此 skill。
 关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号。
 
+## 核心工作流概览
+
+```
+Phase 1: 获取列表
+  新开Tab → 加载待审批页 → delay 8s → 抓取innerText → 关闭Tab
+
+Phase 2: 展示列表，等待用户指令
+  展示表格（单号/类型/描述/发单人/创建时间）→ 等待用户输入操作
+  支持格式: "同意所有" / "1同意 2拒绝" / "同意CM26718260" / "同意CM26718260 备注"
+
+Phase 3: 逐个进入详情页，校验权限
+  新开Tab(完整URL) → delay 8s → 验证nieanan在审批人列表中
+  不在 → 跳过 / 在 → 继续
+
+Phase 4: 执行审批
+  点击按钮 → delay 2s → 弹窗填备注+确定 → delay 2s → 验证"已审批" → 关闭Tab
+
+Phase 5: 汇总结果
+  - CM26718178: 拒绝
+  - CM26707696: 同意
+  任务结束
+```
+
+单步审批原则：一个工单多个审批步骤时，每次只执行一个步骤，下一步需重新展示给用户确认。
+
 ## 前置条件
 
 - Chrome 已登录 Odin 平台（op.zuoyebang.cc）
@@ -146,6 +171,7 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 **安全约束（强制）**:
 1. 审批前必须确认当前登录账号在工单的审批人列表中。若不在，拒绝执行并告知用户。
 2. 单步审批原则：一个工单中可能有多个审批步骤（如发单审批、执行检查、高峰期审批等），每次只执行一个步骤的审批。当前步骤审批完成后，若出现下一个待审批步骤，必须重新向用户展示并等待用户确认，不得自动连续审批多个步骤。
+3. 批量上限：单次审批操作最多处理 10 个工单。如果待审批列表超过 10 条，只展示前 10 条并提示用户分批处理。用户指令中涉及超过 10 个工单时，拒绝执行并要求缩减范围。
 
 校验方法：在详情页中，检查「人工审批」区域的审批人名单是否包含当前登录用户名。
 
@@ -219,7 +245,7 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 7. delay 8 等待加载，验证 URL
 8. 抓取详情页 innerText，确认 nieanan 在审批人列表中
 9. 执行 JS 点击"拒绝"按钮（`btns[0].click()`）
-10. delay 2 等待弹窗，填写备注（`NieAn's Hermes`）并点击"确定"
+10. delay 2 等待弹窗，填写备注（`NieAn Hermes`）并点击"确定"
 11. delay 2 验证页面显示"审批拒绝"
 12. 关闭详情 Tab
 13. 输出结果（只写 `CM_ID: 拒绝`，不加括号补充）
@@ -253,8 +279,9 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 19. **不要尝试 hook 网络请求找 API** — Odin 前端的 axios 实例在初始化时闭包引用了原始 XMLHttpRequest/fetch，后续 monkey-patch `XMLHttpRequest.prototype.open`、`window.fetch` 或用 `performance.getEntriesByType("resource")` 都无法捕获数据请求。唯一可靠的数据获取方法是页面渲染完成后读取 `document.body.innerText`。API 网关地址是 `cgw.op.zuoyebang.cc`，但无法通过直接调用获取工单列表（接口路径未知且需要特定 headers/cookies）。
 20. **用户说"拒绝"但列表确实为空时** — 如果用户在回复历史消息时说"拒绝"，可能指的是之前看到但现在已被处理的工单，或者工单已在其他地方被审批。直接告知"当前0条"并询问具体工单号即可，不要反复尝试各种技术手段去"找到"不存在的工单。
 21. **页面加载后优先用 innerText 全文判断** — 页面加载完成后，直接抓取 `document.body.innerText.substring(0, 5000)` 的全文。从全文中提取工单信息（正则匹配 CM 号、表格行数据）。不要分多次 JS 调用分别获取分页数和列表内容——单次全文抓取更可靠，避免页面状态变化导致前后不一致。
-22. **AppleScript linefeed 拼接输出格式混乱** — 在 AppleScript 中用 `linefeed` 拼接多行字符串时，输出到 osascript stdout 后换行符可能丢失或与前一行粘连。如果需要遍历 Tab 获取索引+URL 的映射，改用明确的分隔符（如 `" :: "`）并在外层用 Python/shell 解析，或者直接用单次 JS 在页面内完成所有逻辑。
-23. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即切走或关闭新 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后关闭新 Tab。模板：
+22. **osascript -e 引号地狱（确认弹窗 JS）** — 确认弹窗的 JS 代码同时包含单引号（JS 字符串）和双引号（osascript 字符串边界），用 `osascript -e '...'` 传递时 shell 层面无法正确转义（尤其是备注文本含撇号如 "NieAn's Hermes"）。**正确做法**：始终使用 heredoc `osascript <<'EOF' ... EOF` 传递确认弹窗相关的 AppleScript，JS 内部用单引号做字符串。备注文本如含单引号，改用不含撇号的文本（如 "NieAn Hermes"）。
+23. **AppleScript linefeed 拼接输出格式混乱** — 在 AppleScript 中用 `linefeed` 拼接多行字符串时，输出到 osascript stdout 后换行符可能丢失或与前一行粘连。如果需要遍历 Tab 获取索引+URL 的映射，改用明确的分隔符（如 `" :: "`）并在外层用 Python/shell 解析，或者直接用单次 JS 在页面内完成所有逻辑。
+24. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即切走或关闭新 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后关闭新 Tab。模板：
     ```applescript
     tell application "Google Chrome"
         tell front window
