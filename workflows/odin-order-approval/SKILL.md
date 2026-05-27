@@ -41,37 +41,31 @@ metadata:
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
 ```applescript
--- 新开后台 Tab（不切换用户当前 Tab）
+-- 新开后台 Tab（make new tab 会切走 active，立即切回）
 tell application "Google Chrome"
     tell front window
         set origIdx to active tab index
-        set newTab to make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
+        make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
         set active tab index to origIdx
+        set tabCount to count of tabs
     end tell
 end tell
 
--- 在后台 Tab 中执行 JS（必须临时切换 active tab，in targetTab 语法不工作）
+delay 5  -- 等 SPA 加载
+
+-- 直接对后台 Tab 执行 JS（不切换 active tab，零焦点影响）
 tell application "Google Chrome"
     tell front window
-        set origIdx to active tab index
-        set active tab index to (count of tabs)
-    end tell
-    delay 0.3
-    tell application "Google Chrome"
-        tell active tab of front window
+        tell tab tabCount
             set jsResult to execute javascript "..."
         end tell
     end tell
-    tell front window of application "Google Chrome"
-        set active tab index to origIdx
-    end tell
-    return jsResult
 end tell
 
 -- 操作完关闭后台 Tab
 tell application "Google Chrome"
     tell front window
-        close last tab
+        close tab tabCount
     end tell
 end tell
 ```
@@ -168,15 +162,35 @@ end tell
 
 ## 操作原则
 
-- **不抢 GUI 焦点（强制）**：操作 Chrome 时绝不能让 Chrome 窗口获得系统焦点。每段 osascript 开头必须记录当前前台应用，结尾必须恢复焦点。模板：
+- **不抢 GUI 焦点（强制）**：操作 Chrome 时绝不能切换 active tab index（这会导致 Chrome 获取系统焦点）。正确方案是用 `tell tab N of front window` 直接对目标 tab 执行 JS，无需切换 active tab。唯一允许的 `set active tab index` 是在 `make new tab` 后立即切回原 tab（因为 make new tab 会自动切过去）。模板：
   ```applescript
-  tell application "System Events"
-      set frontApp to name of first application process whose frontmost is true
+  -- 开后台 Tab（make new tab 会切到新 tab，需立即切回）
+  tell application "Google Chrome"
+      tell front window
+          set origIdx to active tab index
+          make new tab with properties {URL:"TARGET_URL"}
+          set active tab index to origIdx
+          set tabCount to count of tabs
+      end tell
   end tell
-  -- ... Chrome 操作 ...
-  if frontApp is not "Google Chrome" then
-      tell application frontApp to activate
-  end if
+
+  delay 5  -- 等待页面加载
+
+  -- 对后台 Tab 执行 JS（不切换 active tab，零焦点影响）
+  tell application "Google Chrome"
+      tell front window
+          tell tab tabCount
+              set jsResult to execute javascript "..."
+          end tell
+      end tell
+  end tell
+
+  -- 关闭后台 Tab
+  tell application "Google Chrome"
+      tell front window
+          close tab tabCount
+      end tell
+  end tell
   ```
 - **页面来源验证（强制）**：获取工单列表数据时，必须验证当前执行 JS 的页面 URL 包含 `/cm/wait`（待我审批页面）。绝不能仅依赖 Tab 索引定位页面，因为用户可能手动切换/关闭/新增 Tab 导致索引变化。验证方法：在执行数据抓取 JS 前，先执行 `location.href` 检查返回的 URL 是否匹配预期页面。如果不匹配，必须停止操作并报告错误，不得使用错误页面的数据。
 - **不影响用户 Tab**：新开后台 Tab 操作，临时切换 active tab 执行 JS 再切回（`in targetTab` 语法不工作）
@@ -205,9 +219,9 @@ end tell
 8. **直接导航到详情页** — 可以用 URL `#/cm/wait/detail/{CM_ID}` 直接跳转，无需从列表点击
 9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\\w+)/` 提取；osascript 中 `\\\\w` 需双重转义
 10. **页面404后恢复** — 如果 hash 路由错误导致 404，reload 或重新 set URL 即可恢复
-11. **`execute javascript in tab` 不工作** — 必须临时切换 active tab index 执行 JS 再切回。`in targetTab` / `in tab N of front window` 返回空值。详见 chrome-applescript-automation skill。
-12. **嵌套 tell front window 报错** — 切换 tab 和执行 JS 必须拆成独立的 `tell` 块，否则报错 -1728
-13. **用户正在看的 Tab 被切走** — 虽然代码会切回 origIdx，但切换瞬间用户可能感知到闪烁。速度要快，delay 设 0.3 秒即可，不要设太长
+11. **`execute javascript "..." in tab N` 语法不工作，但 `tell tab N ... execute javascript` 可以** — `execute javascript "code" in tab N of front window` 会报 -1723 语法错误。正确写法是 `tell tab N of front window` 块内调用 `execute javascript "code"`。这样无需切换 active tab，完全不影响焦点。
+12. **嵌套 tell front window** — `tell tab N of front window` 块内直接调用 `execute javascript` 即可，无需担心嵌套问题
+13. **用户正在看的 Tab 不会被切走** — 使用 `tell tab N` 块语法执行 JS，不会切换 active tab，用户完全无感知
 14. **操作前先清理残留 Tab** — 如果之前的操作异常退出未关闭后台 Tab，新操作前应检查并清理（通过 URL 匹配 odin 相关的重复 Tab）
 15. **首审为空时直接结束** — onlyFirstVerify=true 返回 0 条时，直接告知用户"当前没有需要审批的工单"并关闭 Tab，不要自动切换到 all 查询
 16. **Tab 索引不可信（严重）** — 绝对不能依赖 Tab 索引来确定目标页面。用户随时可能切换、关闭、新开 Tab 导致索引偏移。必须在每次执行 JS 前通过 `location.href` 验证当前页面 URL 包含预期路径（如 `/cm/wait`）。如果 URL 不匹配，立即终止并报告，不得使用错误页面的数据进行后续操作（如展示工单列表或执行审批）。错误页面的数据可能来自"我的管控单"等其他页面，展示为"待审批"会误导用户。

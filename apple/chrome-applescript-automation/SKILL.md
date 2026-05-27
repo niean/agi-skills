@@ -50,35 +50,32 @@ setup, not part of normal operation.
 
 ### Open new tab with URL (不切换当前 Tab，不抢焦点)
 ```bash
-# 新开后台 tab，不影响用户当前浏览的页面，不抢焦点
+# 新开后台 tab，不影响用户当前浏览的页面
+# make new tab 会自动切到新 tab，需立即切回原 tab
+# 后续用 tell tab N 语法执行 JS，无需再切换 active tab
 osascript -e '
-tell application "System Events"
-    set frontApp to name of first application process whose frontmost is true
-end tell
 tell application "Google Chrome"
     tell front window
-        set newTab to make new tab with properties {URL:"https://example.com"}
-        -- 立即切回用户原来的 tab
-        set active tab index to (active tab index - 1)
+        set origIdx to active tab index
+        make new tab with properties {URL:"https://example.com"}
+        set active tab index to origIdx
+        set tabCount to count of tabs
     end tell
 end tell
--- 切回原来的前台应用，防止 Chrome 抢焦点
-tell application frontApp to activate'
-```
+return tabCount'
+### Important: return value must be a string
+- Simple expressions work: `"document.title"`
+- For complex queries, wrap in `JSON.stringify(...)` or ensure String return
+- Multi-line JS with `\n` in the result causes "missing value" — use JSON.stringify for arrays/objects
+- If you get "missing value", the JS returned undefined/null — always ensure a string return
 
-**关键**: `make new tab` 会让 macOS 将 Chrome 窗口带到前台。必须在操作前记录当前前台 App，操作后 activate 回去。
+**注意**: 必须拆成三个独立的 `tell` 块。嵌套 `tell front window` 会报错
+"不能获得 window 1 of window 1"（-1728）。切换速度很快（<0.5s），用户不会察觉。
 
-### 在后台 Tab 中执行 JS（不切换）
 ```bash
-# 通过 tab index 操作，不影响 active tab
-osascript -e '
-tell application "Google Chrome"
-    tell front window
-        set targetTab to last tab
-        set result to execute javascript "document.title" in targetTab
-        return result
-    end tell
-end tell'
+# 错误方式 — 返回空值，勿用！
+# set result to execute javascript "..." in targetTab
+# set result to execute javascript "..." in tab 4 of front window
 ```
 
 ### 操作完关闭后台 Tab
@@ -144,17 +141,28 @@ end tell'
 - For complex queries, wrap in `JSON.stringify(...)` or ensure String return
 - Multi-line JS with `\n` in the result causes "missing value" — use JSON.stringify for arrays/objects
 - If you get "missing value", the JS returned undefined/null — always ensure a string return
+### 在后台 Tab 中执行 JS（零焦点切换）
 
-### Find DOM elements
+使用 `tell tab N of front window` 块语法可以直接对非 active tab 执行 JS，**无需切换 active tab index**，完全不影响用户焦点：
+
 ```bash
+# 正确方式：tell tab N 块语法，零焦点影响
 osascript -e '
 tell application "Google Chrome"
-    tell active tab of front window
-        set result to execute javascript "JSON.stringify(Array.from(document.querySelectorAll(\"input,textarea\")).map(function(el){return el.tagName+\"|\"+el.className.substring(0,50)+\"|ph=\"+(el.placeholder||\"\")}))
-"
-        return result
+    tell front window
+        tell tab 3
+            set jsResult to execute javascript "document.title"
+        end tell
     end tell
-end tell'
+end tell
+return jsResult'
+```
+
+**注意**: `execute javascript "..." in tab N of front window` 语法会报 -1723 错误，这是 AppleScript 语法限制。但 `tell tab N ... execute javascript "..."` 完全正常工作。
+
+```bash
+# 错误方式 — -1723 语法错误，勿用！
+# set result to execute javascript "..." in tab 3 of front window
 ```
 
 ### Set input value and trigger events (Vue/React compatible)
@@ -220,10 +228,7 @@ English equivalent: View > Developer > Allow JavaScript from Apple Events.
 9. **Active tab context after navigation** — After `set URL to ...`, wait 3-5 seconds before executing JS. SPA hash-route changes may re-render the page asynchronously.
 10. **Tab confusion** — Always verify which tab is active with `tell active tab ... return title` before executing JS. Operations like clicking buttons can open new tabs unexpectedly.
 11. **vxe-table vs el-table** — Some pages use vxe-table (rows via `tr` selector) not el-table (`el-table__row`). Check the actual DOM structure before querying.
-12. **Chrome 抢焦点** — `make new tab`、`set URL` 等操作会让 macOS 将 Chrome 带到前台。必须在 osascript 开头用 System Events 记录当前前台 App，结尾 activate 回去。所有自动化脚本都要加这层防护。
-8. **JS returning arrays/objects** — Always wrap complex queries in `JSON.stringify(...)`. Bare arrays return "missing value".
-9. **SPA 404 after hash navigation** — Some Vue apps need a full page reload after changing the hash URL if the router state is corrupted. Use `location.reload()` as fallback.
-10. **Wait after navigation** — SPA pages need 3-5 seconds after URL change before DOM queries will find dynamically rendered content. Always add a sleep/wait.
+12. **Chrome 抢焦点** — `make new tab` 会让 Chrome 获取焦点（因为它内部切换了 active tab）。解决方案：`make new tab` 后立即 `set active tab index to origIdx` 切回。后续所有 JS 执行用 `tell tab N` 块语法，无需再切换 active tab，完全不影响系统焦点。不再需要记录/恢复前台应用。
 
 ## Navigate current tab to new URL
 
