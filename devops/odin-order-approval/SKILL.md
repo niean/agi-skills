@@ -26,7 +26,7 @@ metadata:
 - Chrome 已登录 Odin 平台（op.zuoyebang.cc）
 - Chrome 已开启「允许 Apple 事件中的 JavaScript」
 - macOS 已授予 Screen Recording + Accessibility 权限
-- 操作 Chrome 时不要 activate，保持后台执行
+- 操作 Chrome 时不要 activate，保持后台执行（用户偏好，见 Memory）
 - 依赖 skill: chrome-applescript-automation
 
 ## 流程步骤
@@ -166,7 +166,6 @@ end tell
 
 ## 操作原则
 
-- **不切换前台**：不使用 `activate`，Chrome 保持后台
 - **不影响用户 Tab**：新开后台 Tab 操作，临时切换 active tab 执行 JS 再切回（`in targetTab` 语法不工作）
 - **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
 - **Python helper**: 见 `scripts/chrome_tab_helper.py`，提供 `open_background_tab()` / `execute_js_in_tab()` / `close_tab()` 等封装
