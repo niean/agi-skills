@@ -21,25 +21,39 @@ metadata:
 - Chrome 已登录 Odin 平台（op.zuoyebang.cc）
 - Chrome 已开启「允许 Apple 事件中的 JavaScript」
 - macOS 已授予 Screen Recording + Accessibility 权限
+- 操作 Chrome 时不要 activate，保持后台执行
 - 依赖 skill: chrome-applescript-automation
 
 ## 流程步骤
 
 ### Step 1: 展示待审批工单列表
 
-导航到待审批页面，获取工单列表并展示给用户。
+在后台 Tab 中打开待审批页面，获取工单列表并展示给用户。不影响用户当前浏览的页面。
 
 **页面地址**: `https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true`
 
 - `onlyFirstVerify=true` — 仅显示需要我作为首审的工单
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
-```javascript
-// 导航
-tell active tab of front window
-    set URL to "https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"
+```applescript
+-- 新开后台 Tab（不切换用户当前 Tab）
+tell application "Google Chrome"
+    tell front window
+        set newTab to make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
+        set active tab index to (active tab index - 1)
+    end tell
 end tell
 
+-- 在后台 Tab 中执行 JS（通过 last tab 引用）
+tell application "Google Chrome"
+    tell front window
+        set targetTab to last tab
+        set result to execute javascript "..." in targetTab
+    end tell
+end tell
+```
+
+```javascript
 // 获取登录用户
 "String((document.body.innerText.match(/你好 (\\w+)/) || [])[1] || 'unknown')"
 
@@ -57,10 +71,13 @@ end tell
 
 仅当用户要求查看特定工单详情时执行。
 
-点击目标行的「详情」按钮进入详情页：
+点击目标行的「详情」按钮进入详情页（在后台 Tab 中导航，不影响用户）：
 
 ```javascript
-// 找到目标行并点击"详情"
+// 在后台 Tab 中导航到详情页
+"location.href = '#/cm/wait/detail/CM_TARGET_ID'; String('navigated')"
+
+// 或找到目标行并点击"详情"
 "var rows = document.querySelectorAll('tr'); for(var i=0;i<rows.length;i++){if(rows[i].innerText.indexOf('CM_TARGET_ID')>=0){var btns=rows[i].querySelectorAll('button'); for(var j=0;j<btns.length;j++){if(btns[j].innerText.trim()==='详情'){btns[j].click();break;}}break;}} String('clicked')"
 ```
 
@@ -112,6 +129,12 @@ end tell
 4. 返回列表，处理下一条
 5. 汇总展示结果
 
+## 操作原则
+
+- **不切换前台**：不使用 `activate`，Chrome 保持后台
+- **不影响用户 Tab**：新开后台 Tab 操作，通过变量引用（`last tab` 或 `tab index`）执行 JS
+- **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
+
 ## 页面结构备忘
 
 - 表格组件: vxe-table（非 el-table）
@@ -125,7 +148,11 @@ end tell
 
 1. **onlyFirstVerify=true 为空但 all 有数据** — 说明当前用户不是首审人，工单在等其他人先审
 2. **点击"详情"后仍在列表页** — 可能页面还在加载，等待 3-5 秒后重试
-3. **"工单"按钮会打开新 tab** — 注意切换回正确的 tab
+3. **"工单"按钮会打开新 tab** — 注意切换回正确的 tab，用 `set active tab index to N`
 4. **审批人不匹配** — 登录用户不在审批人列表时，严禁执行审批操作
 5. **批量审批时页面数据刷新** — 每审完一条回到列表时，列表内容可能变化，需重新定位
 6. **JSON 变更内容解析** — 变更内容是嵌套 JSON 字符串，需要二次 parse 才能读取具体字段
+7. **工单已关闭** — 检查页面是否显示「结束」或「关闭于 xxx」，已关闭的工单无法审批
+8. **直接导航到详情页** — 可以用 URL `#/cm/wait/detail/{CM_ID}` 直接跳转，无需从列表点击
+9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\w+)/` 提取；osascript 中 `\\w` 需双重转义
+10. **页面404后恢复** — 如果 hash 路由错误导致 404，reload 或重新 set URL 即可恢复
