@@ -36,14 +36,50 @@ user's live browser session with login state.
    - Can be enabled programmatically via System Events menu click (see below)
    - This is a per-Chrome-installation setting, persists across restarts
 
+## Background Operation (Important)
+
+**Never use `activate` or bring Chrome to the foreground.** All AppleScript commands
+(`tell application "Google Chrome"`, `execute javascript`, tab management) work entirely
+in the background without stealing focus. The user continues working undisturbed.
+
+Exception: Only use `activate` + System Events when you must interact with Chrome's
+native menus (e.g., enabling "Allow JavaScript from Apple Events") — this is a one-time
+setup, not part of normal operation.
+
 ## Tab Management
 
-### Open new tab with URL
+### Open new tab with URL (不切换当前 Tab)
+```bash
+# 新开后台 tab，不影响用户当前浏览的页面
+osascript -e '
+tell application "Google Chrome"
+    tell front window
+        set newTab to make new tab with properties {URL:"https://example.com"}
+        -- 立即切回用户原来的 tab
+        set active tab index to (active tab index - 1)
+    end tell
+end tell'
+```
+
+### 在后台 Tab 中执行 JS（不切换）
+```bash
+# 通过 tab index 操作，不影响 active tab
+osascript -e '
+tell application "Google Chrome"
+    tell front window
+        set targetTab to last tab
+        set result to execute javascript "document.title" in targetTab
+        return result
+    end tell
+end tell'
+```
+
+### 操作完关闭后台 Tab
 ```bash
 osascript -e '
 tell application "Google Chrome"
     tell front window
-        make new tab with properties {URL:"https://example.com"}
+        close last tab
     end tell
 end tell'
 ```
@@ -166,13 +202,17 @@ English equivalent: View > Developer > Allow JavaScript from Apple Events.
 
 ## Pitfalls
 
-1. **"missing value" from JS** — The JavaScript returned undefined. Always ensure a string is returned. Use `String(...)` or `JSON.stringify(...)`. Multi-line JS with newlines in the result also triggers this — always use JSON.stringify for structured data.
-2. **"通过 AppleScript 执行 JavaScript 的功能已关闭"** — Need to enable "Allow JavaScript from Apple Events" in Chrome Developer menu. Can be done programmatically via System Events menu automation (see section above).
+1. **"missing value" from JS** — The JavaScript returned undefined. Always ensure a string is returned. Use `String(...)` or `JSON.stringify(...)`.
+2. **"通过 AppleScript 执行 JavaScript 的功能已关闭"** — Need to enable "Allow JavaScript from Apple Events" in Chrome Developer menu.
 3. **"osascript 不允许辅助访问"** — Need Accessibility permission for the Python process.
 4. **"could not create image from display"** — Need Screen Recording permission.
 5. **Vue/React reactivity** — Setting `.value` alone won't trigger framework updates. Must dispatch `input` and `change` events with `{bubbles: true}`.
-6. **Chrome remote debugging port** — On macOS, `--remote-debugging-port=9222` requires `--user-data-dir` to be set to a non-default directory. Without it, Chrome silently ignores the flag and the port never listens.
+6. **Chrome remote debugging port** — On macOS, `--remote-debugging-port=9222` requires `--user-data-dir` to be set to a non-default directory. Without it, Chrome silently ignores the flag.
 7. **Escaping quotes in osascript** — Use `\"` inside the JS string passed to osascript, or use `subprocess.run` with the script as a list argument in Python.
+8. **Multi-line JS returning "missing value"** — Complex JS with newlines or intermediate variables often returns undefined. Break into simple single-expression calls or wrap everything in an IIFE that returns a string.
+9. **Active tab context after navigation** — After `set URL to ...`, wait 3-5 seconds before executing JS. SPA hash-route changes may re-render the page asynchronously.
+10. **Tab confusion** — Always verify which tab is active with `tell active tab ... return title` before executing JS. Operations like clicking buttons can open new tabs unexpectedly.
+11. **vxe-table vs el-table** — Some pages use vxe-table (rows via `tr` selector) not el-table (`el-table__row`). Check the actual DOM structure before querying.
 8. **JS returning arrays/objects** — Always wrap complex queries in `JSON.stringify(...)`. Bare arrays return "missing value".
 9. **SPA 404 after hash navigation** — Some Vue apps need a full page reload after changing the hash URL if the router state is corrupted. Use `location.reload()` as fallback.
 10. **Wait after navigation** — SPA pages need 3-5 seconds after URL change before DOM queries will find dynamically rendered content. Always add a sleep/wait.
