@@ -27,9 +27,11 @@ metadata:
 Phase 1: 获取列表
   新开Tab → 加载待审批页 → delay 8s → 抓取innerText → 关闭Tab
 
-Phase 2: 展示列表，等待用户指令
+Phase 2: 展示列表 + 第1条工单的有效Payload，等待用户指令
   展示表格（单号/类型/描述/发单人/创建时间）
-  等待用户输入操作，支持格式:
+  自动进入第1条工单详情页，抓取「变更内容」JSON 并以可读格式展示关键字段
+  （不展示原始大段JSON，而是提取有效信息如：申请人、资源类型、数量、备注等）
+  关闭详情Tab后等待用户输入操作，支持格式:
     - "同意所有" / "拒绝所有"
     - "1同意 2拒绝"（按序号批量）
     - "同意CM26718260"（按工单号）
@@ -132,6 +134,37 @@ end tell
 展示格式：
 | 单号 | 类型 | 描述 | 状态 | 发单人 | 创建时间 |
 
+### Step 1.5: 展示第1条工单的有效 Payload
+
+列表展示完毕后，自动进入第1条工单的详情页，抓取「变更内容」区域并提取有效信息展示给用户，帮助用户快速判断是否同意。
+
+**流程**：
+1. 关闭列表 Tab 后，打开第1条工单的详情页（`#/cm/wait/detail/CM_FIRST_ID`）
+2. delay 8 等待加载
+3. 抓取 `document.body.innerText`，定位「变更内容:」区域
+4. 提取有效 Payload 字段，以简洁格式展示（非原始 JSON）
+5. 关闭详情 Tab
+
+**展示原则**：
+- 不展示原始大段 JSON，而是提取对用户有价值的关键字段
+- 根据工单类型智能提取（举例）：
+  - 机器申请：规格、数量、预算单元、网络区域、用途备注
+  - 自助调数/SQL上线：数据库名、SQL内容摘要、申请人
+  - EIP创建：数量、带宽、线路类型、用途
+  - 个性化云服务-订单结算：产品名、订单号、金额
+  - 多云桶创建：桶名、地域、厂商
+- 如果 JSON 内容被截断（`substring` 限制），展示已获取的部分即可，标注"(内容截断)"
+- 如果变更内容字段是嵌套 JSON 字符串（`data` 字段为字符串化的 JSON），需提取内层关键信息
+
+**示例输出**：
+```
+工单 #1 CM26718612 变更内容：
+- 类型：自助调数 / MySQL SQL上线
+- 数据库：cmdb_new (OP_new_odin_online_mysql)
+- SQL：CREATE TABLE `cloud_main_account` — 云主账号表
+- 申请人：wangxiujie
+```
+
 ### Step 2: [可选] 查看工单详情
 
 仅当用户要求查看特定工单详情时执行。
@@ -151,7 +184,7 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 ```
 点击后等 3-5 秒，页面会通过 Vue Router 内部跳转到详情页（这种方式安全，因为是框架自身的路由导航）。
 
-详情页 URL 格式: `#/cm/wait/detail/CM_TARGET_ID`
+详情页 URL 格式: `#/cm/wait/detail/CM_TARGET_ID` 或 `#/cm/order/detail/CM_TARGET_ID`（两者均可打开详情页并执行审批操作）
 
 详情页关键信息：
 - 管控单基本信息（ID、类型、发单人、创建时间、备注）
@@ -185,12 +218,13 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 
 **审批备注规则**：
 - 用户在指令中提供了备注内容时，使用用户输入的内容作为备注
-- 用户未提供备注时，默认使用 `NieAn's Hermes` 作为备注（无需提醒用户输入）
+- 用户未提供备注时，默认使用 `NieAn Hermes` 作为备注（无需提醒用户输入）
 - 备注通过确认弹窗中的 textarea 输入框填写
+- 用户常用的自定义备注：`NieAn's Assistant`（含单引号，在 JS 中用 `\x27` 转义）
 
 ### Step 4: 执行审批
 
-校验方法：在详情页中，检查「人工审批」区域的审批人名单是否包含当前登录用户名。
+校验方法：在详情页中，检查「人工审批」区域的审批人名单是否包含当前登录用户名。注意审批人可能在"更多"中未完全展示，只要该区域文本包含用户名即可。对于非首审工单（如用户通过直接 URL 指定），用户可能出现在管理员审批等后续阶段的"更多"中，同样有权审批。
 
 ```javascript
 // 在详情页查找"同意"按钮（仅限未disabled的）
@@ -279,10 +313,10 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 3. **"工单"按钮会打开新 tab** — 注意切换回正确的 tab，用 `set active tab index to N`
 4. **审批人不匹配** — 登录用户不在审批人列表时，严禁执行审批操作。**但注意**：页面 innerText 中审批人列表末尾显示"更多"时，表示列表被截断，实际审批人可能更多。此时不能仅凭 innerText 中未出现用户名就断定不在审批人列表中。判断方法：(a) 如果页面上有可点击的"同意/拒绝"按钮且未 disabled，说明当前用户有审批权限，可以执行；(b) 如果用户明确告知自己在"更多"中，信任用户并执行审批
 5. **批量审批时页面数据刷新** — 每审完一条回到列表时，列表内容可能变化，需重新定位
-6. **审批人列表"更多"截断（重要）** — 页面 innerText 中审批人名单后跟"更多"字样时，表示列表被折叠截断。不能仅因 innerText 中未出现 nieanan 就判定无权审批。正确判断：检查页面是否有未 disabled 的"同意/拒绝"按钮——有按钮说明当前登录用户有审批权限。如果用户明确说自己在"更多"中，直接信任并执行
 6. **JSON 变更内容解析** — 变更内容是嵌套 JSON 字符串，需要二次 parse 才能读取具体字段
 7. **工单已关闭** — 检查页面是否显示「结束」或「关闭于 xxx」，已关闭的工单无法审批
 8. **直接导航到详情页** — 可以用完整 URL `https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/{CM_ID}` 在新 Tab 中直接打开。绝不能在已有 Tab 中 set `location.href` 到 hash 路由（会导致 404，见 #18）
+9. **用户指定非首审工单 URL** — 用户可能直接给出工单详情 URL 要求审批，此时跳过列表获取步骤，直接打开详情页验证审批人并执行。不要因为工单不在 onlyFirstVerify=true 列表中就拒绝操作。
 9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\\w+)/` 提取；osascript 中 `\\\\w` 需双重转义
 10. **页面404后恢复** — 如果 hash 路由错误导致 404，`location.reload()` 和重新 set URL 都无法恢复（SPA 路由状态已损坏）。唯一办法是关闭该 Tab 并 `make new tab` 用完整 URL 重新打开
 11. **`execute javascript "..." in tab N` 语法不工作，但 `tell tab N ... execute javascript` 可以** — `execute javascript "code" in tab N of front window` 会报 -1723 语法错误。正确写法是 `tell tab N of front window` 块内调用 `execute javascript "code"`。这样无需切换 active tab，完全不影响焦点。
@@ -297,7 +331,7 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 19. **不要尝试 hook 网络请求找 API** — Odin 前端的 axios 实例在初始化时闭包引用了原始 XMLHttpRequest/fetch，后续 monkey-patch `XMLHttpRequest.prototype.open`、`window.fetch` 或用 `performance.getEntriesByType("resource")` 都无法捕获数据请求。唯一可靠的数据获取方法是页面渲染完成后读取 `document.body.innerText`。API 网关地址是 `cgw.op.zuoyebang.cc`，但无法通过直接调用获取工单列表（接口路径未知且需要特定 headers/cookies）。
 20. **用户说"拒绝"但列表确实为空时** — 如果用户在回复历史消息时说"拒绝"，可能指的是之前看到但现在已被处理的工单，或者工单已在其他地方被审批。直接告知"当前0条"并询问具体工单号即可，不要反复尝试各种技术手段去"找到"不存在的工单。
 21. **页面加载后优先用 innerText 全文判断** — 页面加载完成后，直接抓取 `document.body.innerText.substring(0, 5000)` 的全文。从全文中提取工单信息（正则匹配 CM 号、表格行数据）。不要分多次 JS 调用分别获取分页数和列表内容——单次全文抓取更可靠，避免页面状态变化导致前后不一致。
-22. **osascript -e 引号地狱（确认弹窗 JS）** — 确认弹窗的 JS 代码同时包含单引号（JS 字符串）和双引号（osascript 字符串边界），用 `osascript -e '...'` 传递时 shell 层面无法正确转义（尤其是备注文本含撇号如 "NieAn's Hermes"）。**正确做法**：始终使用 heredoc `osascript <<'EOF' ... EOF` 传递确认弹窗相关的 AppleScript，JS 内部用单引号做字符串。备注文本如含单引号，改用不含撇号的文本（如 "NieAn Hermes"）。
+22. **osascript -e 引号地狱（确认弹窗 JS）** — 确认弹窗的 JS 代码同时包含单引号（JS 字符串）和双引号（osascript 字符串边界），用 `osascript -e '...'` 传递时 shell 层面无法正确转义。**正确做法**：始终使用 heredoc `osascript <<'EOF' ... EOF` 传递确认弹窗相关的 AppleScript，JS 内部用单引号做字符串。备注中的单引号用 `\x27` 转义（如 `'NieAn\\x27s Assistant'`），已验证可靠。
 23. **AppleScript linefeed 拼接输出格式混乱** — 在 AppleScript 中用 `linefeed` 拼接多行字符串时，输出到 osascript stdout 后换行符可能丢失或与前一行粘连。如果需要遍历 Tab 获取索引+URL 的映射，改用明确的分隔符（如 `" :: "`）并在外层用 Python/shell 解析，或者直接用单次 JS 在页面内完成所有逻辑。
 24. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即切走或关闭新 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后关闭新 Tab。模板：
     ```applescript
