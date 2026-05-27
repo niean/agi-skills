@@ -36,6 +36,11 @@ metadata:
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
 ```applescript
+-- 记录当前前台 App，防止 Chrome 抢焦点
+tell application "System Events"
+    set frontApp to name of first application process whose frontmost is true
+end tell
+
 -- 新开后台 Tab（不切换用户当前 Tab）
 tell application "Google Chrome"
     tell front window
@@ -43,6 +48,9 @@ tell application "Google Chrome"
         set active tab index to (active tab index - 1)
     end tell
 end tell
+
+-- 切回原来的前台应用
+tell application frontApp to activate
 
 -- 在后台 Tab 中执行 JS（通过 last tab 引用）
 tell application "Google Chrome"

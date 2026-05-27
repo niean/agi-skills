@@ -48,18 +48,25 @@ setup, not part of normal operation.
 
 ## Tab Management
 
-### Open new tab with URL (不切换当前 Tab)
+### Open new tab with URL (不切换当前 Tab，不抢焦点)
 ```bash
-# 新开后台 tab，不影响用户当前浏览的页面
+# 新开后台 tab，不影响用户当前浏览的页面，不抢焦点
 osascript -e '
+tell application "System Events"
+    set frontApp to name of first application process whose frontmost is true
+end tell
 tell application "Google Chrome"
     tell front window
         set newTab to make new tab with properties {URL:"https://example.com"}
         -- 立即切回用户原来的 tab
         set active tab index to (active tab index - 1)
     end tell
-end tell'
+end tell
+-- 切回原来的前台应用，防止 Chrome 抢焦点
+tell application frontApp to activate'
 ```
+
+**关键**: `make new tab` 会让 macOS 将 Chrome 窗口带到前台。必须在操作前记录当前前台 App，操作后 activate 回去。
 
 ### 在后台 Tab 中执行 JS（不切换）
 ```bash
@@ -213,6 +220,7 @@ English equivalent: View > Developer > Allow JavaScript from Apple Events.
 9. **Active tab context after navigation** — After `set URL to ...`, wait 3-5 seconds before executing JS. SPA hash-route changes may re-render the page asynchronously.
 10. **Tab confusion** — Always verify which tab is active with `tell active tab ... return title` before executing JS. Operations like clicking buttons can open new tabs unexpectedly.
 11. **vxe-table vs el-table** — Some pages use vxe-table (rows via `tr` selector) not el-table (`el-table__row`). Check the actual DOM structure before querying.
+12. **Chrome 抢焦点** — `make new tab`、`set URL` 等操作会让 macOS 将 Chrome 带到前台。必须在 osascript 开头用 System Events 记录当前前台 App，结尾 activate 回去。所有自动化脚本都要加这层防护。
 8. **JS returning arrays/objects** — Always wrap complex queries in `JSON.stringify(...)`. Bare arrays return "missing value".
 9. **SPA 404 after hash navigation** — Some Vue apps need a full page reload after changing the hash URL if the router state is corrupted. Use `location.reload()` as fallback.
 10. **Wait after navigation** — SPA pages need 3-5 seconds after URL change before DOM queries will find dynamically rendered content. Always add a sleep/wait.
