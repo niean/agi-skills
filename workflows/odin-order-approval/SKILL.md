@@ -164,8 +164,20 @@ end tell
 - CM26661450: 同意 (通过)
 ```
 
+**结束标志（强制）**：无论审批结果如何（有工单被审批、无待审批工单、出错），流程最终输出的最后一行必须是独立的「任务结束」四个字，作为明确的完成信号。
+
 ## 操作原则
 
+- **不抢 GUI 焦点（强制）**：操作 Chrome 时绝不能让 Chrome 窗口获得系统焦点。每段 osascript 开头必须记录当前前台应用，结尾必须恢复焦点。模板：
+  ```applescript
+  tell application "System Events"
+      set frontApp to name of first application process whose frontmost is true
+  end tell
+  -- ... Chrome 操作 ...
+  if frontApp is not "Google Chrome" then
+      tell application frontApp to activate
+  end if
+  ```
 - **页面来源验证（强制）**：获取工单列表数据时，必须验证当前执行 JS 的页面 URL 包含 `/cm/wait`（待我审批页面）。绝不能仅依赖 Tab 索引定位页面，因为用户可能手动切换/关闭/新增 Tab 导致索引变化。验证方法：在执行数据抓取 JS 前，先执行 `location.href` 检查返回的 URL 是否匹配预期页面。如果不匹配，必须停止操作并报告错误，不得使用错误页面的数据。
 - **不影响用户 Tab**：新开后台 Tab 操作，临时切换 active tab 执行 JS 再切回（`in targetTab` 语法不工作）
 - **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
