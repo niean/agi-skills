@@ -26,7 +26,7 @@ metadata:
 - Chrome 已登录 Odin 平台（op.zuoyebang.cc）
 - Chrome 已开启「允许 Apple 事件中的 JavaScript」
 - macOS 已授予 Screen Recording + Accessibility 权限
-- 操作 Chrome 时不要 activate，保持后台执行（用户偏好，见 Memory）
+
 - 依赖 skill: chrome-applescript-automation
 
 ## 流程步骤
@@ -49,9 +49,7 @@ metadata:
 -- 新开 Tab（保持active让SPA加载数据，见Pitfall #23）
 tell application "Google Chrome"
     tell front window
-        set origIdx to active tab index
         make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
-        -- 不切回！让新Tab保持active
         set tabCount to count of tabs
     end tell
 end tell
@@ -67,10 +65,9 @@ tell application "Google Chrome"
     end tell
 end tell
 
--- 数据抓完后切回原Tab并关闭
+-- 数据抓完后关闭新Tab
 tell application "Google Chrome"
     tell front window
-        set active tab index to origIdx
         close tab tabCount
     end tell
 end tell
@@ -179,40 +176,8 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 
 ## 操作原则
 
-- **不抢 GUI 焦点（强制）**：操作 Chrome 时尽量减少对用户焦点的干扰。`make new tab` 会自动切到新 Tab，这是不可避免的（需要让新 Tab 保持 active 以确保 SPA 数据加载，见 Pitfall #23）。数据抓取完成后必须立即切回原 Tab 并关闭新 Tab。模板：
-  ```applescript
-  -- 开新 Tab（不切回，让SPA数据加载）
-  tell application "Google Chrome"
-      tell front window
-          set origIdx to active tab index
-          make new tab with properties {URL:"TARGET_URL"}
-          -- 不切回！保持新Tab为active以确保数据加载
-          set tabCount to count of tabs
-      end tell
-  end tell
-
-  delay 8  -- 等SPA数据加载（至少7-10秒）
-
-  -- 对新 Tab 执行 JS 抓取数据
-  tell application "Google Chrome"
-      tell front window
-          tell tab tabCount
-              set jsResult to execute javascript "..."
-          end tell
-      end tell
-  end tell
-
-  -- 数据抓完后切回原Tab并关闭新Tab
-  tell application "Google Chrome"
-      tell front window
-          set active tab index to origIdx
-          close tab tabCount
-      end tell
-  end tell
-  ```
 - **页面来源验证（强制）**：获取工单列表数据时，必须验证当前执行 JS 的页面 URL 包含 `/cm/wait`（待我审批页面）。绝不能仅依赖 Tab 索引定位页面，因为用户可能手动切换/关闭/新增 Tab 导致索引变化。验证方法：在执行数据抓取 JS 前，先执行 `location.href` 检查返回的 URL 是否匹配预期页面。如果不匹配，必须停止操作并报告错误，不得使用错误页面的数据。
-- **不影响用户 Tab**：新 Tab 需短暂保持 active 以加载数据（约8-10秒），加载完立即切回原 Tab 并关闭新 Tab。用户会短暂看到 Tab 切换，但操作时间很短
-- **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
+- **操作完关闭**：审批完成后关闭新开的 Tab
 - **Python helper**: 见 `scripts/chrome_tab_helper.py`，提供 `open_background_tab()` / `execute_js_in_tab()` / `close_tab()` 等封装
 - **简洁输出**：只展示用户需要的关键信息（单号/类型/描述/发单人/创建时间），不要冗长表格或重复分析
 
@@ -229,23 +194,22 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 
 以下是 2026-05-27 验证通过的完整执行链路，可作为参考模板：
 
-1. 开新 Tab 打开待审批列表（onlyFirstVerify=true），不切回
+1. 开新 Tab 打开待审批列表（onlyFirstVerify=true）
 2. delay 8 等待 SPA 数据加载
 3. 验证 Tab URL 包含 `/cm/wait`
 4. 抓取 `document.body.innerText.substring(0, 5000)` 获取工单列表
-5. 切回原 Tab 并关闭新 Tab，向用户展示工单列表
+5. 关闭新 Tab，向用户展示工单列表
 6. 用户确认操作后，开新 Tab 直接打开详情页 URL（`#/cm/wait/detail/CM_ID`）
 7. delay 8 等待加载，验证 URL
 8. 抓取详情页 innerText，确认 nieanan 在审批人列表中
 9. 执行 JS 点击"拒绝"按钮（`btns[0].click()`）
 10. delay 2 等待弹窗，填写备注（`NieAn's Hermes`）并点击"确定"
 11. delay 2 验证页面显示"审批拒绝"
-12. 切回原 Tab 并关闭详情 Tab
+12. 关闭详情 Tab
 13. 输出结果（只写 `CM_ID: 拒绝`，不加括号补充）
 
 关键点：
-- 每次开新 Tab 后都保持 active 不切回，确保 SPA 数据加载
-- 数据抓完立即切回原 Tab + 关闭新 Tab
+- 新 Tab 保持 active 确保 SPA 数据加载，操作完直接关闭
 - 备注中的单引号用 `\"` 转义（osascript 层面）
 - 结果展示只写动作，不加括号说明
 
@@ -274,13 +238,11 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 20. **用户说"拒绝"但列表确实为空时** — 如果用户在回复历史消息时说"拒绝"，可能指的是之前看到但现在已被处理的工单，或者工单已在其他地方被审批。直接告知"当前0条"并询问具体工单号即可，不要反复尝试各种技术手段去"找到"不存在的工单。
 21. **页面加载后优先用 innerText 全文判断** — 页面加载完成后，直接抓取 `document.body.innerText.substring(0, 5000)` 的全文。从全文中提取工单信息（正则匹配 CM 号、表格行数据）。不要分多次 JS 调用分别获取分页数和列表内容——单次全文抓取更可靠，避免页面状态变化导致前后不一致。
 22. **AppleScript linefeed 拼接输出格式混乱** — 在 AppleScript 中用 `linefeed` 拼接多行字符串时，输出到 osascript stdout 后换行符可能丢失或与前一行粘连。如果需要遍历 Tab 获取索引+URL 的映射，改用明确的分隔符（如 `" :: "`）并在外层用 Python/shell 解析，或者直接用单次 JS 在页面内完成所有逻辑。
-23. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即 `set active tab index to origIdx` 切回原 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后**不要立即切回**，让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后再 `set active tab index to origIdx` 切回并关闭新 Tab。模板：
+23. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即切走或关闭新 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后关闭新 Tab。模板：
     ```applescript
     tell application "Google Chrome"
         tell front window
-            set origIdx to active tab index
             make new tab with properties {URL:"TARGET_URL"}
-            -- 不切回！让新Tab保持active以确保数据加载
             set tabCount to count of tabs
         end tell
     end tell
@@ -288,7 +250,6 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
     -- 抓取数据...
     tell application "Google Chrome"
         tell front window
-            set active tab index to origIdx  -- 数据抓完后切回
             close tab tabCount
         end tell
     end tell
