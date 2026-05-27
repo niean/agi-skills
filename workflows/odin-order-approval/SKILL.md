@@ -120,6 +120,13 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 - `同意CM26661450` — 同意单个工单
 - `拒绝CM26661450` — 拒绝单个工单
 - `同意所有` — 同意列表中所有工单（逐个执行）
+- `同意CM26661450 备注内容` — 同意并附带自定义备注
+- `拒绝CM26661450 原因说明` — 拒绝并附带自定义备注
+
+**审批备注规则**：
+- 用户在指令中提供了备注内容时，使用用户输入的内容作为备注
+- 用户未提供备注时，默认使用 `NieAn's Hermes` 作为备注（无需提醒用户输入）
+- 备注通过确认弹窗中的 textarea 输入框填写
 
 ### Step 4: 执行审批
 
@@ -136,8 +143,9 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 // 点击"同意"
 "var btns = Array.from(document.querySelectorAll('button')).filter(function(b){return b.innerText.trim()==='同意' && !b.disabled}); if(btns.length>0){btns[0].click(); String('clicked')}else{String('not found')}"
 
-// 确认弹窗中点击"确定"
-"var dlg = document.querySelector('.el-dialog__wrapper:not([style*=none]), .el-message-box__wrapper:not([style*=none])'); if(dlg){var btns = dlg.querySelectorAll('button'); for(var i=0;i<btns.length;i++){if(btns[i].innerText.trim()==='确定'){btns[i].click(); break;}} String('confirmed')}else{String('no dialog')}"
+// 确认弹窗中填写备注并点击"确定"
+// REMARK_TEXT 替换为用户自定义备注或默认值 "NieAn's Hermes"
+"var dlg = document.querySelector('.el-dialog__wrapper:not([style*=none]), .el-message-box__wrapper:not([style*=none])'); if(dlg){var ta = dlg.querySelector('textarea'); if(ta){var nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; nativeInputValueSetter.call(ta, 'REMARK_TEXT'); ta.dispatchEvent(new Event('input', {bubbles:true}));} var btns = dlg.querySelectorAll('button'); for(var i=0;i<btns.length;i++){if(btns[i].innerText.trim()==='确定'){btns[i].click(); break;}} String('confirmed')}else{String('no dialog')}"
 ```
 
 拒绝操作同理，将"同意"替换为"拒绝"。
@@ -159,11 +167,11 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 
 ## 结果展示
 
-审批完成后，汇总展示：
+审批完成后，汇总展示（每项只显示动作结果，不加括号补充说明）：
 ```
 审批结果：
 - CM26715355: 同意
-- CM26680547: 跳过 (登录用户不在审批人列表)
+- CM26680547: 跳过，登录用户不在审批人列表
 - CM26661450: 拒绝
 ```
 
