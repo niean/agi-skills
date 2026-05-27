@@ -59,6 +59,7 @@ Markdown body with instructions, code examples, pitfalls, etc.
 | apple | [mac-camera](apple/mac-camera/SKILL.md) | Capture photos from Mac camera using imagesnap CLI |
 | devops | [aliyun-oss](devops/aliyun-oss/SKILL.md) | Upload files to Alibaba Cloud OSS via STS + signed URL |
 | devops | [odin-order-approval](devops/odin-order-approval/SKILL.md) | Odin 管控单审批流程 — 列表查看、详情校验、执行审批 |
+| devops | [sync-skills-to-git](devops/sync-skills-to-git/SKILL.md) | Sync Hermes skills to niean-skills git repo after create/patch/delete |
 
 ## Usage
 
