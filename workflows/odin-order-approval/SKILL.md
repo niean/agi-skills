@@ -46,19 +46,19 @@ metadata:
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
 ```applescript
--- 新开后台 Tab（make new tab 会切走 active，立即切回）
+-- 新开 Tab（保持active让SPA加载数据，见Pitfall #23）
 tell application "Google Chrome"
     tell front window
         set origIdx to active tab index
         make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
-        set active tab index to origIdx
+        -- 不切回！让新Tab保持active
         set tabCount to count of tabs
     end tell
 end tell
 
-delay 5  -- 等 SPA 加载
+delay 8  -- 等 SPA 数据加载（至少7-10秒）
 
--- 直接对后台 Tab 执行 JS（不切换 active tab，零焦点影响）
+-- 对新 Tab 执行 JS 抓取数据
 tell application "Google Chrome"
     tell front window
         tell tab tabCount
@@ -67,9 +67,10 @@ tell application "Google Chrome"
     end tell
 end tell
 
--- 操作完关闭后台 Tab
+-- 数据抓完后切回原Tab并关闭
 tell application "Google Chrome"
     tell front window
+        set active tab index to origIdx
         close tab tabCount
     end tell
 end tell
@@ -161,30 +162,30 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 审批完成后，汇总展示：
 ```
 审批结果：
-- CM26715355: 同意 (通过)
+- CM26715355: 同意
 - CM26680547: 跳过 (登录用户不在审批人列表)
-- CM26661450: 同意 (通过)
+- CM26661450: 拒绝
 ```
 
 **结束标志（强制）**：无论审批结果如何（有工单被审批、无待审批工单、出错），流程最终输出的最后一行必须是独立的「任务结束」四个字，作为明确的完成信号。
 
 ## 操作原则
 
-- **不抢 GUI 焦点（强制）**：操作 Chrome 时绝不能切换 active tab index（这会导致 Chrome 获取系统焦点）。正确方案是用 `tell tab N of front window` 直接对目标 tab 执行 JS，无需切换 active tab。唯一允许的 `set active tab index` 是在 `make new tab` 后立即切回原 tab（因为 make new tab 会自动切过去）。模板：
+- **不抢 GUI 焦点（强制）**：操作 Chrome 时尽量减少对用户焦点的干扰。`make new tab` 会自动切到新 Tab，这是不可避免的（需要让新 Tab 保持 active 以确保 SPA 数据加载，见 Pitfall #23）。数据抓取完成后必须立即切回原 Tab 并关闭新 Tab。模板：
   ```applescript
-  -- 开后台 Tab（make new tab 会切到新 tab，需立即切回）
+  -- 开新 Tab（不切回，让SPA数据加载）
   tell application "Google Chrome"
       tell front window
           set origIdx to active tab index
           make new tab with properties {URL:"TARGET_URL"}
-          set active tab index to origIdx
+          -- 不切回！保持新Tab为active以确保数据加载
           set tabCount to count of tabs
       end tell
   end tell
 
-  delay 5  -- 等待页面加载
+  delay 8  -- 等SPA数据加载（至少7-10秒）
 
-  -- 对后台 Tab 执行 JS（不切换 active tab，零焦点影响）
+  -- 对新 Tab 执行 JS 抓取数据
   tell application "Google Chrome"
       tell front window
           tell tab tabCount
@@ -193,15 +194,16 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
       end tell
   end tell
 
-  -- 关闭后台 Tab
+  -- 数据抓完后切回原Tab并关闭新Tab
   tell application "Google Chrome"
       tell front window
+          set active tab index to origIdx
           close tab tabCount
       end tell
   end tell
   ```
 - **页面来源验证（强制）**：获取工单列表数据时，必须验证当前执行 JS 的页面 URL 包含 `/cm/wait`（待我审批页面）。绝不能仅依赖 Tab 索引定位页面，因为用户可能手动切换/关闭/新增 Tab 导致索引变化。验证方法：在执行数据抓取 JS 前，先执行 `location.href` 检查返回的 URL 是否匹配预期页面。如果不匹配，必须停止操作并报告错误，不得使用错误页面的数据。
-- **不影响用户 Tab**：新开后台 Tab 操作，临时切换 active tab 执行 JS 再切回（`in targetTab` 语法不工作）
+- **不影响用户 Tab**：新 Tab 需短暂保持 active 以加载数据（约8-10秒），加载完立即切回原 Tab 并关闭新 Tab。用户会短暂看到 Tab 切换，但操作时间很短
 - **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
 - **Python helper**: 见 `scripts/chrome_tab_helper.py`，提供 `open_background_tab()` / `execute_js_in_tab()` / `close_tab()` 等封装
 - **简洁输出**：只展示用户需要的关键信息（单号/类型/描述/发单人/创建时间），不要冗长表格或重复分析
