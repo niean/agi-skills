@@ -167,7 +167,7 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 
 ## 结果展示
 
-审批完成后，汇总展示（每项只显示动作结果，不加括号补充说明）：
+审批完成后，汇总展示。严禁在动作后加括号补充操作状态（如"拒绝 (通过)"），因为"通过"与"拒绝"语义冲突会造成困惑。只写动作本身：
 ```
 审批结果：
 - CM26715355: 同意
@@ -224,6 +224,30 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 - 「详情」按钮点击后导航到 `#/cm/wait/detail/{CM_ID}`
 - 审批按钮在详情页的「人工审批」区域
 - 确认弹窗使用 Element UI 的 el-dialog
+
+## 验证过的成功链路（拒绝单个工单）
+
+以下是 2026-05-27 验证通过的完整执行链路，可作为参考模板：
+
+1. 开新 Tab 打开待审批列表（onlyFirstVerify=true），不切回
+2. delay 8 等待 SPA 数据加载
+3. 验证 Tab URL 包含 `/cm/wait`
+4. 抓取 `document.body.innerText.substring(0, 5000)` 获取工单列表
+5. 切回原 Tab 并关闭新 Tab，向用户展示工单列表
+6. 用户确认操作后，开新 Tab 直接打开详情页 URL（`#/cm/wait/detail/CM_ID`）
+7. delay 8 等待加载，验证 URL
+8. 抓取详情页 innerText，确认 nieanan 在审批人列表中
+9. 执行 JS 点击"拒绝"按钮（`btns[0].click()`）
+10. delay 2 等待弹窗，填写备注（`NieAn's Hermes`）并点击"确定"
+11. delay 2 验证页面显示"审批拒绝"
+12. 切回原 Tab 并关闭详情 Tab
+13. 输出结果（只写 `CM_ID: 拒绝`，不加括号补充）
+
+关键点：
+- 每次开新 Tab 后都保持 active 不切回，确保 SPA 数据加载
+- 数据抓完立即切回原 Tab + 关闭新 Tab
+- 备注中的单引号用 `\"` 转义（osascript 层面）
+- 结果展示只写动作，不加括号说明
 
 ## Pitfalls
 
