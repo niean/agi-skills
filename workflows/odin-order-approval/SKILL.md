@@ -8,7 +8,7 @@ platforms: [macos]
 metadata:
   hermes:
     tags: [odin, approval, workflow, chrome, automation]
-    category: devops
+    category: workflows
     related_skills: [chrome-applescript-automation]
 ---
 
