@@ -37,6 +37,11 @@ metadata:
 
 **页面地址**: `https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true`
 
+**重要**：必须使用完整 URL 在新 Tab 中打开。等待时间建议 7 秒（SPA + 异步数据加载）。如果页面显示 0 条但用户坚持有工单，可能原因：
+- 页面加载未完成（增加 delay 到 8-10 秒重试一次）
+- 登录态过期（检查是否有"你好 xxx"字样）
+- 工单在用户查看后已被他人审批
+
 - `onlyFirstVerify=true` — 仅显示需要我作为首审的工单
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
@@ -74,11 +79,9 @@ end tell
 // 获取登录用户
 "String((document.body.innerText.match(/你好 (\\w+)/) || [])[1] || 'unknown')"
 
-// 获取工单总数
-"String(document.querySelector('.el-pagination') ? document.querySelector('.el-pagination').innerText : '0 条')"
-
-// 获取页面文本内容（包含工单列表）
-"String(document.body.innerText.substring(0, 4000))"
+// 获取页面文本内容（包含工单列表，用此判断是否有工单）
+// 判断有无工单：检查返回文本中是否包含 CM\d+ 格式的工单号，而非依赖分页组件
+"String(document.body.innerText.substring(0, 5000))"
 ```
 
 展示格式：
@@ -90,13 +93,18 @@ end tell
 
 点击目标行的「详情」按钮进入详情页（在后台 Tab 中导航，不影响用户）：
 
-```javascript
-// 在后台 Tab 中导航到详情页
-"location.href = '#/cm/wait/detail/CM_TARGET_ID'; String('navigated')"
+**方法 A（推荐）：关闭当前后台 Tab，用完整 URL 打开详情页**
+```
+关闭当前后台 Tab → make new tab with URL:
+https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
+```
+注意：绝不能在已打开的 Tab 中执行 `location.href = '#/...'`，会导致 SPA 404 崩溃（见 Pitfall #18）。
 
-// 或找到目标行并点击"详情"
+**方法 B：在列表页点击"详情"按钮（不离开当前 Tab）**
+```javascript
 "var rows = document.querySelectorAll('tr'); for(var i=0;i<rows.length;i++){if(rows[i].innerText.indexOf('CM_TARGET_ID')>=0){var btns=rows[i].querySelectorAll('button'); for(var j=0;j<btns.length;j++){if(btns[j].innerText.trim()==='详情'){btns[j].click();break;}}break;}} String('clicked')"
 ```
+点击后等 3-5 秒，页面会通过 Vue Router 内部跳转到详情页（这种方式安全，因为是框架自身的路由导航）。
 
 详情页 URL 格式: `#/cm/wait/detail/CM_TARGET_ID`
 
@@ -216,12 +224,38 @@ end tell
 5. **批量审批时页面数据刷新** — 每审完一条回到列表时，列表内容可能变化，需重新定位
 6. **JSON 变更内容解析** — 变更内容是嵌套 JSON 字符串，需要二次 parse 才能读取具体字段
 7. **工单已关闭** — 检查页面是否显示「结束」或「关闭于 xxx」，已关闭的工单无法审批
-8. **直接导航到详情页** — 可以用 URL `#/cm/wait/detail/{CM_ID}` 直接跳转，无需从列表点击
+8. **直接导航到详情页** — 可以用完整 URL `https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/{CM_ID}` 在新 Tab 中直接打开。绝不能在已有 Tab 中 set `location.href` 到 hash 路由（会导致 404，见 #18）
 9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\\w+)/` 提取；osascript 中 `\\\\w` 需双重转义
-10. **页面404后恢复** — 如果 hash 路由错误导致 404，reload 或重新 set URL 即可恢复
+10. **页面404后恢复** — 如果 hash 路由错误导致 404，`location.reload()` 和重新 set URL 都无法恢复（SPA 路由状态已损坏）。唯一办法是关闭该 Tab 并 `make new tab` 用完整 URL 重新打开
 11. **`execute javascript "..." in tab N` 语法不工作，但 `tell tab N ... execute javascript` 可以** — `execute javascript "code" in tab N of front window` 会报 -1723 语法错误。正确写法是 `tell tab N of front window` 块内调用 `execute javascript "code"`。这样无需切换 active tab，完全不影响焦点。
 12. **嵌套 tell front window** — `tell tab N of front window` 块内直接调用 `execute javascript` 即可，无需担心嵌套问题
 13. **用户正在看的 Tab 不会被切走** — 使用 `tell tab N` 块语法执行 JS，不会切换 active tab，用户完全无感知
 14. **操作前先清理残留 Tab** — 如果之前的操作异常退出未关闭后台 Tab，新操作前应检查并清理（通过 URL 匹配 odin 相关的重复 Tab）
 15. **首审为空时直接结束** — onlyFirstVerify=true 返回 0 条时，直接告知用户"当前没有需要审批的工单"并关闭 Tab，不要自动切换到 all 查询
+    - **判断"0条"不能只看分页组件** — 分页组件文本可能不可靠（如页面未完全渲染）。必须同时检查表格 body 是否有 `<tr>` 数据行。如果 `document.body.innerText` 中能匹配到 `CM\d+` 工单号，则说明有数据，不能报"0条"。正确的判断方法是抓取页面文本后用正则检查是否包含 CM 开头的工单号。
 16. **Tab 索引不可信（严重）** — 绝对不能依赖 Tab 索引来确定目标页面。用户随时可能切换、关闭、新开 Tab 导致索引偏移。必须在每次执行 JS 前通过 `location.href` 验证当前页面 URL 包含预期路径（如 `/cm/wait`）。如果 URL 不匹配，立即终止并报告，不得使用错误页面的数据进行后续操作（如展示工单列表或执行审批）。错误页面的数据可能来自"我的管控单"等其他页面，展示为"待审批"会误导用户。
+17. **`make new tab` 返回的 tabCount 可能立即失效** — `make new tab` 后获取 `count of tabs` 作为新 Tab 索引，但如果用户同时关闭了某个 Tab，该索引就会越界报 -1719 错误。恢复方法：重新执行 `count of tabs` 获取最新数量，然后遍历所有 Tab 的 URL 找到包含目标路径（如 `odin`）的那个 Tab 索引，再对该 Tab 执行 JS。不要盲目重试同一个索引。
+18. **绝不能用 JS 修改 hash 做 SPA 内部导航（严重）** — 在后台 Tab 中执行 `location.hash = '#/cm/mine'` 或 `location.href = '#/...'` 会导致 SPA 路由崩溃显示 404（"404 page not found 返回上一页"），且 `location.reload()` 或重新 set URL 都无法恢复，只能关闭 Tab 重开。正确做法：如果需要刷新数据或切换视图，关闭当前后台 Tab 并 `make new tab` 用完整 URL 重新打开。永远不要在 Odin 后台 Tab 里执行 hash 路由修改。
+19. **不要尝试 hook 网络请求找 API** — Odin 前端的 axios 实例在初始化时闭包引用了原始 XMLHttpRequest/fetch，后续 monkey-patch `XMLHttpRequest.prototype.open`、`window.fetch` 或用 `performance.getEntriesByType("resource")` 都无法捕获数据请求。唯一可靠的数据获取方法是页面渲染完成后读取 `document.body.innerText`。API 网关地址是 `cgw.op.zuoyebang.cc`，但无法通过直接调用获取工单列表（接口路径未知且需要特定 headers/cookies）。
+20. **用户说"拒绝"但列表确实为空时** — 如果用户在回复历史消息时说"拒绝"，可能指的是之前看到但现在已被处理的工单，或者工单已在其他地方被审批。直接告知"当前0条"并询问具体工单号即可，不要反复尝试各种技术手段去"找到"不存在的工单。
+21. **页面加载后优先用 innerText 全文判断** — 页面加载完成后，直接抓取 `document.body.innerText.substring(0, 5000)` 的全文。从全文中提取工单信息（正则匹配 CM 号、表格行数据）。不要分多次 JS 调用分别获取分页数和列表内容——单次全文抓取更可靠，避免页面状态变化导致前后不一致。
+22. **AppleScript linefeed 拼接输出格式混乱** — 在 AppleScript 中用 `linefeed` 拼接多行字符串时，输出到 osascript stdout 后换行符可能丢失或与前一行粘连。如果需要遍历 Tab 获取索引+URL 的映射，改用明确的分隔符（如 `" :: "`）并在外层用 Python/shell 解析，或者直接用单次 JS 在页面内完成所有逻辑。
+23. **后台 Tab SPA 数据不加载（严重）** — `make new tab` 后立即 `set active tab index to origIdx` 切回原 Tab，会导致新 Tab 处于非活跃状态，Odin SPA 的异步数据请求不会发出（浏览器对非活跃 Tab 的网络请求做了节流/延迟）。结果是页面框架渲染了但表格数据为空（显示"暂无数据 共0条"）。**正确做法**：`make new tab` 后**不要立即切回**，让新 Tab 保持 active 状态等待数据加载完成（7-10 秒），数据抓取完毕后再 `set active tab index to origIdx` 切回并关闭新 Tab。模板：
+    ```applescript
+    tell application "Google Chrome"
+        tell front window
+            set origIdx to active tab index
+            make new tab with properties {URL:"TARGET_URL"}
+            -- 不切回！让新Tab保持active以确保数据加载
+            set tabCount to count of tabs
+        end tell
+    end tell
+    delay 8  -- 等SPA数据加载
+    -- 抓取数据...
+    tell application "Google Chrome"
+        tell front window
+            set active tab index to origIdx  -- 数据抓完后切回
+            close tab tabCount
+        end tell
+    end tell
+    ```
