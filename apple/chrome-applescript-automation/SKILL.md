@@ -1,0 +1,339 @@
+---
+name: chrome-applescript-automation
+description: |
+  Control Google Chrome on macOS via AppleScript — tab management, JavaScript execution,
+  DOM interaction, form filling, button clicking, and screenshots. No browser extensions
+  or CDP required, just AppleScript + Screen Recording permission.
+version: 1.1.0
+platforms: [macos]
+metadata:
+  hermes:
+    tags: [chrome, applescript, browser-automation, macos]
+    category: apple
+    related_skills: [macos-computer-use]
+---
+
+# Chrome AppleScript Automation
+
+Drive Google Chrome on macOS using AppleScript for tab management and JavaScript execution
+for DOM interaction. Lightweight alternative to Puppeteer/Playwright when operating on the
+user's live browser session with login state.
+
+## Prerequisites
+
+1. **Screen Recording permission** — System Settings > Privacy & Security > Screen Recording
+   - Add: `~/.hermes/hermes-agent/.venv/bin/python`
+   - Open settings panel: `open 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'`
+   - Does NOT require process restart on this Mac (takes effect immediately)
+
+2. **Accessibility permission** — System Settings > Privacy & Security > Accessibility
+   - Same Python binary as above
+   - Open settings panel: `open 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'`
+   - Required for System Events (menu clicks, window info)
+
+3. **Chrome JS from Apple Events** — In Chrome menu:
+   - 显示(View) > 开发者(Developer) > 允许 Apple 事件中的 JavaScript
+   - Can be enabled programmatically via System Events menu click (see below)
+   - This is a per-Chrome-installation setting, persists across restarts
+
+## Tab Management
+
+### Open new tab with URL
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell front window
+        make new tab with properties {URL:"https://example.com"}
+    end tell
+end tell'
+```
+
+### List all tabs
+```bash
+osascript -e '
+tell application "Google Chrome"
+    set tabInfo to ""
+    tell front window
+        set tabCount to count of tabs
+        repeat with i from 1 to tabCount
+            set tabInfo to tabInfo & i & ": " & title of tab i & " | " & URL of tab i & "\n"
+        end repeat
+    end tell
+    return tabInfo
+end tell'
+```
+
+### Switch to specific tab
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell front window
+        set active tab index to 1
+    end tell
+end tell'
+```
+
+### Get current page title
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        return title
+    end tell
+end tell'
+```
+
+## JavaScript Execution
+
+### Basic pattern
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "document.title"
+        return result
+    end tell
+end tell'
+```
+
+### Important: return value must be a string
+- Simple expressions work: `"document.title"`
+- For complex queries, wrap in `JSON.stringify(...)` or ensure String return
+- Multi-line JS with `\n` in the result causes "missing value" — use JSON.stringify for arrays/objects
+- If you get "missing value", the JS returned undefined/null — always ensure a string return
+
+### Find DOM elements
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "JSON.stringify(Array.from(document.querySelectorAll(\"input,textarea\")).map(function(el){return el.tagName+\"|\"+el.className.substring(0,50)+\"|ph=\"+(el.placeholder||\"\")}))
+"
+        return result
+    end tell
+end tell'
+```
+
+### Set input value and trigger events (Vue/React compatible)
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "var el = document.querySelector(\"textarea.el-textarea__inner\"); el.focus(); el.value = \"Hello World\"; el.dispatchEvent(new Event(\"input\", {bubbles: true})); el.dispatchEvent(new Event(\"change\", {bubbles: true})); \"done\""
+        return result
+    end tell
+end tell'
+```
+
+### Click a button
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "document.querySelector(\".send-btn\").click(); \"clicked\""
+        return result
+    end tell
+end tell'
+```
+
+## Screenshots
+
+```bash
+screencapture -x /tmp/hermes/cache/screenshot.png
+```
+
+## Enable "Allow JavaScript from Apple Events" programmatically
+
+When the Chrome setting is not enabled, use System Events to click the menu:
+
+```bash
+osascript -e '
+tell application "Google Chrome" to activate
+delay 0.5
+tell application "System Events"
+    tell process "Google Chrome"
+        click menu bar item "显示" of menu bar 1
+        delay 0.3
+        click menu item "开发者" of menu "显示" of menu bar item "显示" of menu bar 1
+        delay 0.3
+        click menu item "允许 Apple 事件中的 JavaScript" of menu "开发者" of menu item "开发者" of menu "显示" of menu bar item "显示" of menu bar 1
+    end tell
+end tell'
+```
+
+Note: Menu names depend on Chrome's language. Above is for Chinese (简体中文).
+English equivalent: View > Developer > Allow JavaScript from Apple Events.
+
+## Odin 管控单审批流程
+
+典型审批操作步骤：
+
+1. 打开待审批列表页：`#/cm/wait?onlyFirstVerify=all`
+2. 点击目标工单的"详情"按钮进入详情页（页面会展示在当前 tab 内）
+3. **审批前校验**：确认当前登录账号在审批人列表中，否则不得执行审批
+   ```javascript
+   // 获取当前登录用户
+   document.body.innerText.match(/你好 (\w+)/)[1]
+   // 检查审批人列表是否包含该用户
+   document.body.innerText.indexOf(currentUser) >= 0  // 在审批人区域确认
+   ```
+4. 点击"同意"或"拒绝"按钮
+5. 弹窗中点击"确定"完成审批
+
+**安全约束**：只有当登录账号出现在工单审批人列表中时，才能执行审批动作。
+
+## Pitfalls
+
+1. **"missing value" from JS** — The JavaScript returned undefined. Always ensure a string is returned. Use `String(...)` or `JSON.stringify(...)`. Multi-line JS with newlines in the result also triggers this — always use JSON.stringify for structured data.
+2. **"通过 AppleScript 执行 JavaScript 的功能已关闭"** — Need to enable "Allow JavaScript from Apple Events" in Chrome Developer menu. Can be done programmatically via System Events menu automation (see section above).
+3. **"osascript 不允许辅助访问"** — Need Accessibility permission for the Python process.
+4. **"could not create image from display"** — Need Screen Recording permission.
+5. **Vue/React reactivity** — Setting `.value` alone won't trigger framework updates. Must dispatch `input` and `change` events with `{bubbles: true}`.
+6. **Chrome remote debugging port** — On macOS, `--remote-debugging-port=9222` requires `--user-data-dir` to be set to a non-default directory. Without it, Chrome silently ignores the flag and the port never listens.
+7. **Escaping quotes in osascript** — Use `\"` inside the JS string passed to osascript, or use `subprocess.run` with the script as a list argument in Python.
+8. **JS returning arrays/objects** — Always wrap complex queries in `JSON.stringify(...)`. Bare arrays return "missing value".
+9. **SPA 404 after hash navigation** — Some Vue apps need a full page reload after changing the hash URL if the router state is corrupted. Use `location.reload()` as fallback.
+10. **Wait after navigation** — SPA pages need 3-5 seconds after URL change before DOM queries will find dynamically rendered content. Always add a sleep/wait.
+
+## Navigate current tab to new URL
+
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set URL to "https://example.com/new-page"
+    end tell
+end tell'
+```
+
+## Read page content (scraping)
+
+For Element UI / Vue-based pages, common patterns:
+```bash
+# Get table data
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "String(document.querySelector(\".app-main\").innerText.substring(0, 2000))"
+        return result
+    end tell
+end tell'
+
+# Get pagination info
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "String(document.querySelector(\".el-pagination\") ? document.querySelector(\".el-pagination\").innerText : \"no pagination\")"
+        return result
+    end tell
+end tell'
+```
+
+## Navigating SPA Pages (Hash Router)
+
+For Vue/React single-page apps with hash routing, change URL by setting the tab's URL property:
+
+```bash
+osascript -e '
+tell application "Google Chrome"
+    tell active tab of front window
+        set URL to "https://example.com/app#/new/route"
+    end tell
+end tell'
+```
+
+Or use JS navigation:
+```bash
+execute javascript "location.href = 'https://example.com/app#/new/route'"
+```
+
+After navigation, always wait 3-5 seconds for SPA content to render before querying DOM.
+
+## Interacting with Element UI Tables
+
+Element UI tables may split columns into separate DOM sections (fixed-left, main body, fixed-right).
+If `document.querySelectorAll('.el-table__row')` returns empty, try:
+- Check if it's an `el-descriptions` table (detail view)
+- Look for table rows via generic `tr` or `[class*=table]`
+- Use TreeWalker to find text nodes: `document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)`
+
+### Clicking action buttons in a table row
+```javascript
+// Pattern: find row by text content, then click button by text
+var rows = document.querySelectorAll('tr, .el-table__row');
+for(var i=0; i<rows.length; i++) {
+    if(rows[i].innerText.indexOf('TARGET_ID') >= 0) {
+        var btns = rows[i].querySelectorAll('button');
+        for(var j=0; j<btns.length; j++) {
+            if(btns[j].innerText.trim() === '详情') {
+                btns[j].click(); break;
+            }
+        }
+        break;
+    }
+}
+```
+
+## Handling Confirmation Dialogs (Element UI)
+
+After clicking an action button, a dialog often appears. Detect and confirm:
+
+```javascript
+// Detect dialog
+var dlg = document.querySelector('.el-dialog__wrapper:not([style*=none]), .el-message-box__wrapper:not([style*=none])');
+// Read dialog content
+dlg.innerText;
+// Click confirm button
+var btns = dlg.querySelectorAll('button');
+for(var i=0; i<btns.length; i++) {
+    if(btns[i].innerText.trim() === '确定') { btns[i].click(); break; }
+}
+```
+
+## Approval Workflow Pattern
+
+Typical steps for approving a ticket in an Element UI management platform:
+
+1. Navigate to list page
+2. Find target row by ID text
+3. Click "详情" or "展开" button in that row
+4. On detail page, find "同意" button: `document.querySelectorAll('button').filter(b => b.innerText.trim() === '同意')`
+5. Click "同意" — a confirmation dialog appears
+6. Click "确定" in the dialog
+7. Verify status changed (e.g. "待审批" → "已审批")
+
+## Workflow Pattern (Python)
+
+```python
+import subprocess
+
+def chrome_js(js_code):
+    """Execute JavaScript in Chrome's active tab, return string result."""
+    r = subprocess.run(['osascript', '-e', f'''
+tell application "Google Chrome"
+    tell active tab of front window
+        set result to execute javascript "{js_code}"
+        return result
+    end tell
+end tell'''], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip()
+
+# Example usage
+title = chrome_js("document.title")
+chrome_js('document.querySelector("textarea").value = "text"; "ok"')
+chrome_js('document.querySelector(".send-btn").click(); "sent"')
+```
+
+## Typical interaction flow
+
+1. Open URL (new tab or navigate current tab)
+2. Wait for page load (`time.sleep(3-5)` for SPA)
+3. Query DOM to find elements: `JSON.stringify(Array.from(...).map(...))`
+4. Interact: set values, dispatch events, click buttons
+5. Screenshot to verify: `screencapture -x /tmp/hermes/cache/result.png`
+
+## User preference
+
+Do NOT over-engineer the approach. If screencapture + AppleScript JS works, use it directly.
+Avoid complex CDP/Puppeteer/Playwright setups when simple AppleScript suffices.
+When user says "stop" or "别瞎搞了", immediately halt and simplify.
