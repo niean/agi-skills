@@ -1,0 +1,131 @@
+---
+name: odin-approval
+description: |
+  Odin 管控单审批流程 — 通过 Chrome AppleScript 自动化查看待审批工单列表、
+  查看工单详情、执行审批（同意/拒绝）。需配合 chrome-applescript-automation skill 使用。
+version: 1.0.0
+platforms: [macos]
+metadata:
+  hermes:
+    tags: [odin, approval, workflow, chrome, automation]
+    category: devops
+    related_skills: [chrome-applescript-automation]
+---
+
+# Odin 管控单审批
+
+通过 Chrome + AppleScript JavaScript 执行，完成 Odin 运维平台的工单审批流程。
+
+## 前置条件
+
+- Chrome 已登录 Odin 平台（op.zuoyebang.cc）
+- Chrome 已开启「允许 Apple 事件中的 JavaScript」
+- macOS 已授予 Screen Recording + Accessibility 权限
+- 依赖 skill: chrome-applescript-automation
+
+## 流程步骤
+
+### Step 1: 展示待审批工单列表
+
+导航到待审批页面，获取工单列表并展示给用户。
+
+**页面地址**: `https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true`
+
+- `onlyFirstVerify=true` — 仅显示需要我作为首审的工单
+- `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
+
+```javascript
+// 导航
+tell active tab of front window
+    set URL to "https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"
+end tell
+
+// 获取登录用户
+"String((document.body.innerText.match(/你好 (\\w+)/) || [])[1] || 'unknown')"
+
+// 获取工单总数
+"String(document.querySelector('.el-pagination') ? document.querySelector('.el-pagination').innerText : '0 条')"
+
+// 获取页面文本内容（包含工单列表）
+"String(document.body.innerText.substring(0, 4000))"
+```
+
+展示格式：
+| 单号 | 类型 | 描述 | 状态 | 发单人 | 创建时间 |
+
+### Step 2: [可选] 查看工单详情
+
+仅当用户要求查看特定工单详情时执行。
+
+点击目标行的「详情」按钮进入详情页：
+
+```javascript
+// 找到目标行并点击"详情"
+"var rows = document.querySelectorAll('tr'); for(var i=0;i<rows.length;i++){if(rows[i].innerText.indexOf('CM_TARGET_ID')>=0){var btns=rows[i].querySelectorAll('button'); for(var j=0;j<btns.length;j++){if(btns[j].innerText.trim()==='详情'){btns[j].click();break;}}break;}} String('clicked')"
+```
+
+详情页 URL 格式: `#/cm/wait/detail/CM_TARGET_ID`
+
+详情页关键信息：
+- 管控单基本信息（ID、类型、发单人、创建时间、备注）
+- 变更内容（JSON 格式）
+- 审批流程状态（各级审批人及其审批状态）
+
+### Step 3: 用户输入审批目标
+
+等待用户指令，支持格式：
+- `同意CM26661450` — 同意单个工单
+- `拒绝CM26661450` — 拒绝单个工单
+- `同意所有` — 同意列表中所有工单（逐个执行）
+
+### Step 4: 执行审批
+
+**安全约束（强制）**: 审批前必须确认当前登录账号在工单的审批人列表中。若不在，拒绝执行并告知用户。
+
+校验方法：在详情页中，检查「人工审批」区域的审批人名单是否包含当前登录用户名。
+
+```javascript
+// 在详情页查找"同意"按钮（仅限未disabled的）
+"JSON.stringify(Array.from(document.querySelectorAll('button')).filter(function(b){return b.innerText.indexOf('同意')>=0}).map(function(b,i){return i+': text=['+b.innerText.trim()+'] disabled='+b.disabled}))"
+
+// 点击"同意"
+"var btns = Array.from(document.querySelectorAll('button')).filter(function(b){return b.innerText.trim()==='同意' && !b.disabled}); if(btns.length>0){btns[0].click(); String('clicked')}else{String('not found')}"
+
+// 确认弹窗中点击"确定"
+"var dlg = document.querySelector('.el-dialog__wrapper:not([style*=none]), .el-message-box__wrapper:not([style*=none])'); if(dlg){var btns = dlg.querySelectorAll('button'); for(var i=0;i<btns.length;i++){if(btns[i].innerText.trim()==='确定'){btns[i].click(); break;}} String('confirmed')}else{String('no dialog')}"
+```
+
+拒绝操作同理，将"同意"替换为"拒绝"。
+
+### Step 5: 验证结果
+
+审批完成后，检查页面状态：
+- 详情页中事件状态变为「已审批」表示成功
+- 返回列表页确认工单已从待审批列表中移除
+
+## 批量审批流程
+
+对于「同意所有」操作：
+1. 逐个进入每条工单详情
+2. 确认登录用户在审批人列表中
+3. 执行审批
+4. 返回列表，处理下一条
+5. 汇总展示结果
+
+## 页面结构备忘
+
+- 表格组件: vxe-table（非 el-table）
+- 行选择器: `document.querySelectorAll('tr')`
+- 操作按钮: 每行有三个 button —「工单」「详情」「展开」
+- 「详情」按钮点击后导航到 `#/cm/wait/detail/{CM_ID}`
+- 审批按钮在详情页的「人工审批」区域
+- 确认弹窗使用 Element UI 的 el-dialog
+
+## Pitfalls
+
+1. **onlyFirstVerify=true 为空但 all 有数据** — 说明当前用户不是首审人，工单在等其他人先审
+2. **点击"详情"后仍在列表页** — 可能页面还在加载，等待 3-5 秒后重试
+3. **"工单"按钮会打开新 tab** — 注意切换回正确的 tab
+4. **审批人不匹配** — 登录用户不在审批人列表时，严禁执行审批操作
+5. **批量审批时页面数据刷新** — 每审完一条回到列表时，列表内容可能变化，需重新定位
+6. **JSON 变更内容解析** — 变更内容是嵌套 JSON 字符串，需要二次 parse 才能读取具体字段

@@ -164,24 +164,6 @@ end tell'
 Note: Menu names depend on Chrome's language. Above is for Chinese (简体中文).
 English equivalent: View > Developer > Allow JavaScript from Apple Events.
 
-## Odin 管控单审批流程
-
-典型审批操作步骤：
-
-1. 打开待审批列表页：`#/cm/wait?onlyFirstVerify=all`
-2. 点击目标工单的"详情"按钮进入详情页（页面会展示在当前 tab 内）
-3. **审批前校验**：确认当前登录账号在审批人列表中，否则不得执行审批
-   ```javascript
-   // 获取当前登录用户
-   document.body.innerText.match(/你好 (\w+)/)[1]
-   // 检查审批人列表是否包含该用户
-   document.body.innerText.indexOf(currentUser) >= 0  // 在审批人区域确认
-   ```
-4. 点击"同意"或"拒绝"按钮
-5. 弹窗中点击"确定"完成审批
-
-**安全约束**：只有当登录账号出现在工单审批人列表中时，才能执行审批动作。
-
 ## Pitfalls
 
 1. **"missing value" from JS** — The JavaScript returned undefined. Always ensure a string is returned. Use `String(...)` or `JSON.stringify(...)`. Multi-line JS with newlines in the result also triggers this — always use JSON.stringify for structured data.
@@ -332,8 +314,10 @@ chrome_js('document.querySelector(".send-btn").click(); "sent"')
 4. Interact: set values, dispatch events, click buttons
 5. Screenshot to verify: `screencapture -x /tmp/hermes/cache/result.png`
 
-## User preference
+## User preference & approach rules
 
-Do NOT over-engineer the approach. If screencapture + AppleScript JS works, use it directly.
-Avoid complex CDP/Puppeteer/Playwright setups when simple AppleScript suffices.
-When user says "stop" or "别瞎搞了", immediately halt and simplify.
+1. **Do NOT over-engineer.** The working stack is: AppleScript tab management + `execute javascript` + `screencapture`. Use it directly.
+2. **Never attempt CDP/Puppeteer/Playwright/headless Chrome** when the goal is to interact with the user's live logged-in browser. Those approaches lose session cookies and waste time.
+3. **Never attempt `--remote-debugging-port`** on an existing Chrome instance — macOS Chrome requires a non-default `--user-data-dir` for this to work, making it useless for accessing the user's session.
+4. When permissions are missing (Screen Recording, Accessibility, JS from Apple Events), open the relevant settings panel and tell the user what to grant — don't try workarounds.
+5. When user says "stop" or "别瞎搞了", immediately halt the current approach.
