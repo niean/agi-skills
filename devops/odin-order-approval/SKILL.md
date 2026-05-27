@@ -16,6 +16,11 @@ metadata:
 
 通过 Chrome + AppleScript JavaScript 执行，完成 Odin 运维平台的工单审批流程。
 
+## 触发条件
+
+用户要求审批工单、查看待审批列表、同意/拒绝管控单时加载此 skill。
+关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号。
+
 ## 前置条件
 
 - Chrome 已登录 Odin 平台（op.zuoyebang.cc）
@@ -36,27 +41,37 @@ metadata:
 - `onlyFirstVerify=all` — 显示所有待我审批的工单（含非首审）
 
 ```applescript
--- 记录当前前台 App，防止 Chrome 抢焦点
-tell application "System Events"
-    set frontApp to name of first application process whose frontmost is true
-end tell
-
 -- 新开后台 Tab（不切换用户当前 Tab）
 tell application "Google Chrome"
     tell front window
+        set origIdx to active tab index
         set newTab to make new tab with properties {URL:"https://op.zuoyebang.cc/static/odin/index.html#/cm/wait?onlyFirstVerify=true"}
-        set active tab index to (active tab index - 1)
+        set active tab index to origIdx
     end tell
 end tell
 
--- 切回原来的前台应用
-tell application frontApp to activate
-
--- 在后台 Tab 中执行 JS（通过 last tab 引用）
+-- 在后台 Tab 中执行 JS（必须临时切换 active tab，in targetTab 语法不工作）
 tell application "Google Chrome"
     tell front window
-        set targetTab to last tab
-        set result to execute javascript "..." in targetTab
+        set origIdx to active tab index
+        set active tab index to (count of tabs)
+    end tell
+    delay 0.3
+    tell application "Google Chrome"
+        tell active tab of front window
+            set jsResult to execute javascript "..."
+        end tell
+    end tell
+    tell front window of application "Google Chrome"
+        set active tab index to origIdx
+    end tell
+    return jsResult
+end tell
+
+-- 操作完关闭后台 Tab
+tell application "Google Chrome"
+    tell front window
+        close last tab
     end tell
 end tell
 ```
@@ -105,7 +120,9 @@ end tell
 
 ### Step 4: 执行审批
 
-**安全约束（强制）**: 审批前必须确认当前登录账号在工单的审批人列表中。若不在，拒绝执行并告知用户。
+**安全约束（强制）**:
+1. 审批前必须确认当前登录账号在工单的审批人列表中。若不在，拒绝执行并告知用户。
+2. 单步审批原则：一个工单中可能有多个审批步骤（如发单审批、执行检查、高峰期审批等），每次只执行一个步骤的审批。当前步骤审批完成后，若出现下一个待审批步骤，必须重新向用户展示并等待用户确认，不得自动连续审批多个步骤。
 
 校验方法：在详情页中，检查「人工审批」区域的审批人名单是否包含当前登录用户名。
 
@@ -137,11 +154,23 @@ end tell
 4. 返回列表，处理下一条
 5. 汇总展示结果
 
+## 结果展示
+
+审批完成后，汇总展示：
+```
+审批结果：
+- CM26715355: 同意 (通过)
+- CM26680547: 跳过 (登录用户不在审批人列表)
+- CM26661450: 同意 (通过)
+```
+
 ## 操作原则
 
 - **不切换前台**：不使用 `activate`，Chrome 保持后台
-- **不影响用户 Tab**：新开后台 Tab 操作，通过变量引用（`last tab` 或 `tab index`）执行 JS
+- **不影响用户 Tab**：新开后台 Tab 操作，临时切换 active tab 执行 JS 再切回（`in targetTab` 语法不工作）
 - **操作完关闭**：审批完成后关闭后台 Tab，恢复用户原始状态
+- **Python helper**: 见 `scripts/chrome_tab_helper.py`，提供 `open_background_tab()` / `execute_js_in_tab()` / `close_tab()` 等封装
+- **简洁输出**：只展示用户需要的关键信息（单号/类型/描述/发单人/创建时间），不要冗长表格或重复分析
 
 ## 页面结构备忘
 
@@ -162,5 +191,10 @@ end tell
 6. **JSON 变更内容解析** — 变更内容是嵌套 JSON 字符串，需要二次 parse 才能读取具体字段
 7. **工单已关闭** — 检查页面是否显示「结束」或「关闭于 xxx」，已关闭的工单无法审批
 8. **直接导航到详情页** — 可以用 URL `#/cm/wait/detail/{CM_ID}` 直接跳转，无需从列表点击
-9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\w+)/` 提取；osascript 中 `\\w` 需双重转义
+9. **登录用户名提取** — 页面显示「你好 xxx」，用正则 `/你好 (\\w+)/` 提取；osascript 中 `\\\\w` 需双重转义
 10. **页面404后恢复** — 如果 hash 路由错误导致 404，reload 或重新 set URL 即可恢复
+11. **`execute javascript in tab` 不工作** — 必须临时切换 active tab index 执行 JS 再切回。`in targetTab` / `in tab N of front window` 返回空值。详见 chrome-applescript-automation skill。
+12. **嵌套 tell front window 报错** — 切换 tab 和执行 JS 必须拆成独立的 `tell` 块，否则报错 -1728
+13. **用户正在看的 Tab 被切走** — 虽然代码会切回 origIdx，但切换瞬间用户可能感知到闪烁。速度要快，delay 设 0.3 秒即可，不要设太长
+14. **操作前先清理残留 Tab** — 如果之前的操作异常退出未关闭后台 Tab，新操作前应检查并清理（通过 URL 匹配 odin 相关的重复 Tab）
+15. **首审为空时直接结束** — onlyFirstVerify=true 返回 0 条时，直接告知用户"当前没有需要审批的工单"并关闭 Tab，不要自动切换到 all 查询
