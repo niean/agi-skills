@@ -1,9 +1,8 @@
 ---
 name: odin-order-approval
 description: |
-  Odin 管控单审批流程 — 通过 Chrome AppleScript 自动化查看待审批工单列表、
-  查看工单详情、执行审批（同意/拒绝）。需配合 chrome-applescript-automation skill 使用。
-  [已禁用] 改用 OPA 查询待审批工单，不再需要 Chrome 自动化。
+  Odin 管控单审批流程 — 交互式审批通过 OPA 查询和操作（主路径），Chrome AppleScript 自动化为备用。
+  包含定时自动审批规则（cron job odin-auto-approval，每15分钟，规则见 references/auto-approval-rules.md）。
 version: 1.0.0
 platforms: [macos]
 enabled: false
@@ -21,11 +20,38 @@ metadata:
 ## 触发条件
 
 用户要求审批工单、查看待审批列表、同意/拒绝管控单时加载此 skill。
-关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号。
+关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号、自动审批、审批定时任务。
+
+## OPA 自动审批定时任务
+
+当前已配置 cron job `odin-auto-approval`（every 15m），通过 ask_opa 自动处理符合规则的工单。
+
+### 自动审批规则体系
+
+规则通过 cron job prompt 维护，当前规则：
+- 规则1：个性化云服务-订单结算，金额 < 1000元，且非高峰期审批 → 自动通过
+- 规则2：待补充
+
+### 管理要点
+
+- Cron job 使用 toolset `opa`（即 ask_opa 工具）
+- 备注统一为 "NieAn's Assistant"
+- 静默模式：无工单或无匹配规则时不发消息，只有实际审批才通知
+- 修改规则时用 `cronjob action=update` 更新 prompt 即可
+- 高峰期审批一律跳过，需人工确认（封线期安全考虑）
+
+### 规则扩展模板
+
+新增规则时在 prompt 的"自动审批规则"section 追加：
+```
+规则N：<工单类型>，<条件1>，<条件2>，且当前审批节点不是"高峰期审批"，自动审批通过，备注 "NieAn's OPA"。
+```
 
 ## 关联资源
 
 - `references/opa-http-protocol.md` — OPA (OP Agent) 的 HTTP/SSE 通信协议、认证方式、Token 刷新流程。Hermes 通过 opa-client plugin 调用 OPA 获取运维领域知识。
+- `references/auto-approval-cron.md` — OPA 自动审批 cron job 的完整 prompt 模板和规则维护指南。
+- `references/auto-approval-rules.md` — 定时自动审批规则配置（cron job `odin-auto-approval`，每15分钟通过 OPA 自动审批符合条件的工单）。
 
 ## 核心工作流概览
 
