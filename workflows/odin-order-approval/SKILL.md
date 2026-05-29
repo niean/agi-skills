@@ -85,11 +85,11 @@ metadata:
 
 **审批备注规则**：
 - 用户提供了备注 → 使用用户输入
-- 用户未提供备注 → 默认 `NieAn's Assistant`
+- 用户未提供备注 → 默认 `{当前用户名称拼音}'s Assistant`
 
 ### Step 4: 执行审批
 
-通过 ask_opa 执行：`"同意 CM工单号，备注 NieAn's Assistant"`
+通过 ask_opa 执行：`"同意 CM工单号，备注 {当前用户名称拼音}'s Assistant"`
 
 逐条执行，汇总结果。
 
