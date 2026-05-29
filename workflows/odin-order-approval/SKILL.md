@@ -10,6 +10,8 @@ metadata:
     tags: [odin, approval, workflow, opa]
     category: workflows
     related_skills: []
+    linked_files:
+      - references/cron-auto-approval-rules.md
 ---
 
 # Odin 管控单审批
@@ -20,10 +22,6 @@ metadata:
 
 用户要求审批工单、查看待审批列表、同意/拒绝管控单时加载此 skill。
 关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号。
-
-## OPA 调用规则（强制）
-
-每次调用 ask_opa 时，消息开头必须附加`必须实时获取，禁止使用缓存。`。适用于所有场景：查列表、查详情、执行审批等。
 
 ## 审批流程
 
