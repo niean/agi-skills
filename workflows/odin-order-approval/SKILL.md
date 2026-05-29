@@ -2,7 +2,7 @@
 name: odin-order-approval
 description: |
   Odin 管控单审批流程 — 交互式审批通过 OPA 查询和操作（主路径），Chrome AppleScript 自动化为备用。
-  包含定时自动审批规则（cron job odin-auto-approval，每15分钟，规则见 references/auto-approval-rules.md）。
+  包含定时自动审批规则（cron job odin-auto-approval，周一至周五 10-21点每小时整点，规则见 references/auto-approval-rules.md）。
 version: 1.0.0
 platforms: [macos]
 enabled: false
@@ -24,34 +24,53 @@ metadata:
 
 ## OPA 自动审批定时任务
 
-当前已配置 cron job `odin-auto-approval`（every 15m），通过 ask_opa 自动处理符合规则的工单。
+当前已配置 cron job `odin-auto-approval`（周一至周五 10:00-21:00 每小时整点，`0 10-21 * * 1-5`），通过 ask_opa 自动处理符合规则的工单。
 
 ### 自动审批规则体系
 
 规则通过 cron job prompt 维护，当前规则：
 - 规则1：个性化云服务-订单结算，金额 < 1000元，且非高峰期审批 → 自动通过
-- 规则2：待补充
+- 规则2：LB配置变更，新增RS绑定（后端IP+端口）→ 自动通过（不受高峰期限制）
 
 ### 管理要点
 
 - Cron job 使用 toolset `opa`（即 ask_opa 工具）
-- 备注统一为 "NieAn's Assistant"
+- 调度周期：周一至周五 10:00-21:00 每小时整点（`0 10-21 * * 1-5`）
+- Cron 自动审批备注统一为 "NieAn's Assistant(Cron)"
+- 人工交互审批备注默认为 "NieAn's Assistant"
+- 通过备注区分来源，便于事后追溯
 - 静默模式：无工单或无匹配规则时不发消息，只有实际审批才通知
 - 修改规则时用 `cronjob action=update` 更新 prompt 即可
-- 高峰期审批一律跳过，需人工确认（封线期安全考虑）
+- 高峰期审批限制是逐规则配置的（规则1受限，规则2不受限），不是全局统一的
+- 执行时段：周一至周五 10:00-21:00（schedule: `0 10-21 * * 1-5`），周末和非工作时段不执行
 
 ### 规则扩展模板
 
 新增规则时在 prompt 的"自动审批规则"section 追加：
 ```
-规则N：<工单类型>，<条件1>，<条件2>，且当前审批节点不是"高峰期审批"，自动审批通过，备注 "NieAn's OPA"。
+规则N：<工单类型>，<条件1>，<条件2>，自动审批通过，备注 "NieAn's Assistant(Cron)"。
 ```
+注意：高峰期审批限制按需加入条件中，不是全局默认。
 
 ## 关联资源
 
 - `references/opa-http-protocol.md` — OPA (OP Agent) 的 HTTP/SSE 通信协议、认证方式、Token 刷新流程。Hermes 通过 opa-client plugin 调用 OPA 获取运维领域知识。
 - `references/auto-approval-cron.md` — OPA 自动审批 cron job 的完整 prompt 模板和规则维护指南。
 - `references/auto-approval-rules.md` — 定时自动审批规则配置（cron job `odin-auto-approval`，每15分钟通过 OPA 自动审批符合条件的工单）。
+- `references/opa-caching-pitfall.md` — OPA 后端返回过期数据的问题、修复方案（timestamp + no-cache headers）、验证方法。
+
+## OPA 待审批列表数据质量问题
+
+OPA 返回的待审批列表存在缓存/延迟问题，已知表现：
+- **已完成工单仍出现在待审批列表中** — 工单已全部审批通过并执行完成，但下次查询时仍被列出。
+- **发单人信息不一致** — 同一工单号在不同次查询中显示不同的发单人。
+- **工单数量波动** — 连续两次查询返回不同数量的工单（非审批操作导致的变化）。
+
+**应对策略**：
+- 当用户质疑列表准确性时，对可疑工单单独查详情确认真实状态。
+- 不要对 OPA 列表数据做过度信赖，已完成/已关闭的工单需排除。
+- 如果用户指出某工单已处理完毕，信任用户判断并从有效列表中移除。
+- `references/cron-log-inspection.md` — 查看 cron job 执行日志的方法（文件位置、结构解析、提取有效输出）。
 
 ## 核心工作流概览
 
@@ -166,6 +185,10 @@ end tell
 
 展示格式：
 | # | 单号 | 工单类型 | 描述 | 审批类型 | 发单人 | 创建时间 |
+
+**工单ID链接规则（强制）**：所有输出中的工单ID（如CM26731791）必须格式化为可点击的Markdown链接：
+`[CM26731791](https://op.zuoyebang.cc/static/odin/index.html#/cm/order/detail/CM26731791)`
+适用于：列表展示、Payload标题、审批结果汇总等所有出现工单号的地方。
 
 **审批类型判断**：需要进入详情页才能确定审批类型。但如果工单状态为"处理中"（非"已创建"），通常说明发单审批已通过，当前等待的是后续阶段审批（如高峰期审批）。常见审批类型：
 - **工单审批**（组织TL/组织T2）：发单审批阶段，状态通常为"已创建"
@@ -345,9 +368,9 @@ https://op.zuoyebang.cc/static/odin/index.html#/cm/wait/detail/CM_TARGET_ID
 审批完成后，汇总展示。严禁在动作后加括号补充操作状态（如"拒绝 (通过)"），因为"通过"与"拒绝"语义冲突会造成困惑。只写动作本身：
 ```
 审批结果：
-- CM26715355: 同意
-- CM26680547: 跳过，登录用户不在审批人列表
-- CM26661450: 拒绝
+- [CM26715355](https://op.zuoyebang.cc/static/odin/index.html#/cm/order/detail/CM26715355): 同意
+- [CM26680547](https://op.zuoyebang.cc/static/odin/index.html#/cm/order/detail/CM26680547): 跳过，登录用户不在审批人列表
+- [CM26661450](https://op.zuoyebang.cc/static/odin/index.html#/cm/order/detail/CM26661450): 拒绝
 ```
 
 **结束标志（强制）**：无论审批结果如何（有工单被审批、无待审批工单、出错），流程最终输出的最后一行必须是独立的「任务结束」四个字，作为明确的完成信号。
