@@ -56,7 +56,7 @@ metadata:
 
 - `references/opa-http-protocol.md` — OPA (OP Agent) 的 HTTP/SSE 通信协议、认证方式、Token 刷新流程。Hermes 通过 opa-client plugin 调用 OPA 获取运维领域知识。
 - `references/auto-approval-cron.md` — OPA 自动审批 cron job 的完整 prompt 模板和规则维护指南。
-- `references/auto-approval-rules.md` — 定时自动审批规则配置（cron job `odin-auto-approval`，每15分钟通过 OPA 自动审批符合条件的工单）。
+- `references/auto-approval-rules.md` — 定时自动审批规则配置（cron job `odin-auto-approval`，周一至周五 10-21点每小时整点通过 OPA 自动审批符合条件的工单）。
 - `references/opa-caching-pitfall.md` — OPA 后端返回过期数据的问题、修复方案（timestamp + no-cache headers）、验证方法。
 
 ## OPA 待审批列表数据质量问题
