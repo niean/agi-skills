@@ -2,7 +2,7 @@
 name: odin-order-approval
 description: |
   Odin 管控单审批流程 — 通过 OPA（ask_opa）查询待审批工单、查看详情、执行审批。
-version: 2.2.0
+version: 2.3.0
 platforms: [macos]
 enabled: false
 metadata:
