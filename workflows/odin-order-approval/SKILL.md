@@ -2,7 +2,7 @@
 name: odin-order-approval
 description: |
   Odin 管控单审批流程 — 通过 OPA（ask_opa）查询待审批工单、查看详情、执行审批。
-version: 2.5.0
+version: 2.6.0
 platforms: [macos]
 enabled: false
 metadata:
@@ -24,6 +24,8 @@ metadata:
 
 用户要求审批工单、查看待审批列表、同意/拒绝管控单时加载此 skill。
 关键词：审批工单、待审批、管控单、同意、拒绝、CM开头的工单号。
+
+**快捷指令**：用户说"自动审批工单"时，直接触发定时任务 `cronjob run 69b434e29ac6`，无需进入交互审批流程。
 
 ## 审批流程
 
@@ -116,7 +118,9 @@ metadata:
 
 **规则维护**：所有审批规则直接维护在 cronjob prompt 中，不另存文件。变更规则时只需更新 cronjob prompt。
 
-**编号体系**：通过规则 1-N，拒绝规则 1001+。
+**编号体系**：通过规则 1-N（当前1-11），拒绝规则 1001+。
+
+**审批备注格式**：`{当前用户名称拼音}'s Assistant(Cron): 规则N：简短描述`。通过和拒绝统一此格式，描述为匹配规则的关键信息摘要。
 
 ## 安全约束（强制）
 
@@ -138,9 +142,11 @@ OPA 返回的待审批列表存在缓存/延迟问题，已知表现：
 ## Pitfalls
 
 1. **禁止硬编码用户名** — cron prompt、skill文档、memory中绝对不能出现具体用户姓名（如"聂安/聂安安/niean/nieanan"）。必须使用模板变量 `{当前用户}` 和 `{当前用户名称拼音}`。目标是可迁移、通用化。用户对此非常敏感，会直接批评。即使在"示例"或"说明性文字"中也不许出现。
-2. **规则变更只改 cronjob prompt** — 规则明细只维护在 cron prompt 中，不同步到 skill/memory。变更后同步 git 仓库即可。
+2. **规则变更只改 cronjob prompt** — 规则明细只维护在 cron prompt 中，不同步到 skill/memory。变更后无需同步 git（SKILL.md 不含规则明细）。
 3. **新增规则的插入编号** — 通过规则顺序编号(1-N)，拒绝规则从1001起。插入新通过规则时后续顺延。
+4. **Gateway 重启导致 cron miss** — 若 gateway 在整点前后重启，会错过该整点调度。发现 miss 时手动 `cronjob run` 补跑即可，非配置问题。
 4. **OPA expireType字段不可信** — OPA对有效期文字描述可能误判（如将1天报告为永久），必须以payload原始数值判断。
 5. **重复列表简化展示** — 如果列表中的工单与上次展示完全相同，直接标注"与上次相同，无新增"并列出简表。
 6. **简洁输出** — 只展示用户需要的关键信息，不要冗长表格或重复分析。
 7. **默认只查首审** — 不传 all 参数，只有用户明确要求时才查所有待审批工单。
+8. **Gateway 重启导致 cron miss** — 如果用户报告某整点未执行，先查 gateway 进程启动时间（`ps -eo pid,lstart,command | grep hermes`）。若 gateway 在该整点前后重启过，即为原因。手动 `cronjob run` 补跑即可，无需修配置。
