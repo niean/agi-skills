@@ -2,7 +2,7 @@
 name: odin-order-approval
 description: |
   Odin 管控单审批流程 — 通过 OPA（ask_opa）查询待审批工单、查看详情、执行审批。
-version: 2.1.0
+version: 2.2.0
 platforms: [macos]
 enabled: false
 metadata:
@@ -114,6 +114,8 @@ metadata:
 
 定时任务 `odin-auto-approval`（69b434e29ac6）周一至周五 10:00-21:00 整点自动运行。
 完整规则见 `references/cron-auto-approval-rules.md`。
+
+**默认前置条件**：规则1-7生效前提 — 发单人的直属上级 = 当前用户（聂安/聂安安）。不满足则跳过。规则8（机器申请）不限发单人。判断方式：OPA 工单详情中的发单人直属上级字段。
 
 **两类自动动作**：
 - **自动通过**（规则1/2/3/5/6/7/8）：备注 `{当前用户名称拼音}'s Assistant(Cron)`
