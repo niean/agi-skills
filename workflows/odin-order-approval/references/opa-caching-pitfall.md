@@ -26,3 +26,9 @@ If the above doesn't solve it, the issue is OPA's agent-level caching (it rememb
 ## Verification
 
 After querying the list, if any order looks suspicious (e.g. user says "that one is already done"), query that specific order's detail (`查看工单 CM... 的详情`) — the detail endpoint is more authoritative and will show the actual current status.
+
+## Field Accuracy Issues
+
+Beyond stale list data, OPA can misinterpret specific work-order fields:
+
+- **Odin权限申请 有效期**：OPA has been observed reporting "永久有效" for a permission request that was actually set to 1天 on the Odin UI. The "有效期类型" field returned by OPA may not accurately reflect the source-of-truth in Odin's database. When rule 5 (有效时长<=1周) encounters ambiguous or "永久" results, err on the side of skipping rather than auto-approving.

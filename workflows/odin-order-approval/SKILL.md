@@ -116,7 +116,7 @@ metadata:
 完整规则见 `references/cron-auto-approval-rules.md`。
 
 **两类自动动作**：
-- **自动通过**（规则1/2/3）：备注 `{当前用户名称拼音}'s Assistant(Cron)`
+- **自动通过**（规则1/2/3/5/6/7/8）：备注 `{当前用户名称拼音}'s Assistant(Cron)`
 - **自动拒绝**（规则4）：备注 `{当前用户名称拼音}'s Assistant(Cron): <拒绝原因>`
 
 拒绝类规则的 Prompt 写法要点：
