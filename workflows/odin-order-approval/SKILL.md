@@ -12,6 +12,8 @@ metadata:
     related_skills: []
     linked_files:
       - references/cron-auto-approval-rules.md
+      - references/opa-http-protocol.md
+      - references/opa-caching-pitfall.md
 ---
 
 # Odin 管控单审批
@@ -107,6 +109,21 @@ metadata:
 **结束标志（强制）**：流程最终输出的最后一行必须是独立的「任务结束」四个字。
 
 **用户说"都不处理"时** — 直接回复确认并输出"任务结束"，不追问。
+
+## Cron 自动审批（定时任务模式）
+
+定时任务 `odin-auto-approval`（69b434e29ac6）周一至周五 10:00-21:00 整点自动运行。
+完整规则见 `references/cron-auto-approval-rules.md`。
+
+**两类自动动作**：
+- **自动通过**（规则1/2/3）：备注 `{当前用户名称拼音}'s Assistant(Cron)`
+- **自动拒绝**（规则4）：备注 `{当前用户名称拼音}'s Assistant(Cron): <拒绝原因>`
+
+拒绝类规则的 Prompt 写法要点：
+- 明确写"自动审批拒绝"区分于通过
+- 备注中附带拒绝原因（冒号分隔），方便发单人理解
+- 输出格式用"自动拒绝"而非"自动审批"标识
+- OPA 调用指令为 `拒绝 CM工单号，备注 xxx`
 
 ## 安全约束（强制）
 
