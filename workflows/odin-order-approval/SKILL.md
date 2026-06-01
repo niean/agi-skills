@@ -6,6 +6,7 @@ version: 2.5.0
 platforms: [macos]
 enabled: false
 metadata:
+  author: niean
   hermes:
     tags: [odin, approval, workflow, opa]
     category: workflows

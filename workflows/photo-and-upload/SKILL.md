@@ -3,6 +3,8 @@ name: photo-and-upload
 description: "当用户说「拍照上传」时执行：用Mac摄像头拍一张照片(512p)，然后上传到阿里云OSS并返回下载链接。"
 version: 1
 tags: [macos, camera, photo, aliyun, oss, upload, workflow]
+metadata:
+  author: niean
 trigger: 拍照上传
 ---
 
@@ -14,10 +16,11 @@ trigger: 拍照上传
 
 ## 完整流程
 
-使用 Python 脚本一次性完成（需要 shell 命令执行能力）：
+使用 `execute_code` 一次性完成：
 
 ```python
 import hmac, hashlib, base64, time, urllib.parse, uuid, json, os
+from hermes_tools import terminal
 
 # Step 1: Capture photo
 hostname = terminal("hostname -s", timeout=5)["output"].strip()
@@ -39,7 +42,7 @@ print(f"Photo captured: {output_path}")
 
 # Step 2: Upload to OSS (STS flow)
 env = {}
-with open(os.path.expanduser("~/.env  # 或其他存放 OSS 凭证的文件")) as f:
+with open(os.path.expanduser("~/.hermes/.env")) as f:
     for line in f:
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
