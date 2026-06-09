@@ -1,0 +1,20 @@
+#!/bin/sh
+
+set -eu
+
+echo "Scanning for secrets before push..."
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Push blocked: gitleaks is not installed."
+  echo "Install it with: brew install gitleaks"
+  exit 1
+fi
+
+if gitleaks git --config .gitleaks.toml --redact --no-banner --verbose; then
+  echo "Secret scan passed."
+  exit 0
+fi
+
+echo "Push blocked: potential secrets detected."
+echo "Fix the findings or add verified false positives to .gitleaks.toml."
+exit 1

@@ -1,0 +1,118 @@
+title = "niean-skills-secret-scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "Alibaba Cloud AccessKey ID"
+regex = '''\b(?:LTAI|STS\.)[0-9A-Za-z._-]{12,}\b'''
+keywords = ["LTAI", "STS.", "aliyun", "alibaba", "accesskey"]
+
+[[rules]]
+id = "aliyun-secret-key"
+description = "Alibaba Cloud SecretKey"
+regex = '''\bsk-[0-9a-f]{32}\b'''
+keywords = ["sk-", "aliyun", "alibaba", "secretkey"]
+
+[[rules]]
+id = "tencent-cloud-secret-id"
+description = "Tencent Cloud SecretId"
+regex = '''\bAKID[0-9A-Za-z]{13,40}\b'''
+keywords = ["AKID", "tencent", "secretid"]
+
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS access key ID"
+regex = '''\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[A-Z0-9]{16}\b'''
+keywords = ["AKIA", "ASIA", "aws_access_key_id"]
+
+[[rules]]
+id = "google-api-key"
+description = "Google API key"
+regex = '''\bAIza[0-9A-Za-z_-]{35}\b'''
+keywords = ["AIza", "google", "api_key"]
+
+[[rules]]
+id = "google-oauth-token"
+description = "Google OAuth access or refresh token"
+regex = '''\bya29\.[0-9A-Za-z_-]{20,}\b|\b1//[0-9A-Za-z_-]{20,}\b'''
+keywords = ["ya29.", "1//", "google", "oauth"]
+
+[[rules]]
+id = "azure-storage-connection-string"
+description = "Azure Storage connection string"
+regex = '''DefaultEndpointsProtocol=https?;AccountName=[A-Za-z0-9_-]{3,24};AccountKey=[A-Za-z0-9+/=]{40,};EndpointSuffix=[A-Za-z0-9.-]+'''
+keywords = ["DefaultEndpointsProtocol", "AccountKey", "core.windows.net"]
+
+[[rules]]
+id = "azure-storage-account-key"
+description = "Azure Storage account key"
+regex = '''(?i)\b(?:azure[_-]?)?(?:storage[_-]?)?account[_-]?key\b\s*[:=]\s*["']?[A-Za-z0-9+/=]{64,}["']?'''
+keywords = ["accountkey", "account_key", "azure"]
+
+[[rules]]
+id = "huawei-cloud-access-key"
+description = "Huawei Cloud access key ID"
+regex = '''\b[A-Z0-9]{20}\b'''
+keywords = ["huawei", "huaweicloud", "access_key", "accesskey", "hw_access_key"]
+
+[[rules]]
+id = "volcengine-access-key"
+description = "Volcengine access key ID"
+regex = '''\bAKLT[0-9A-Za-z_-]{16,}\b'''
+keywords = ["AKLT", "volcengine", "bytedance", "access_key"]
+
+[[rules]]
+id = "volcengine-ark-api-key"
+description = "Volcengine ARK API key"
+regex = '''\bark-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{4,}\b'''
+keywords = ["ark-", "volcengine", "bytedance"]
+
+[[rules]]
+id = "baidu-cloud-access-key"
+description = "Baidu Cloud access key ID"
+regex = '''\b[A-Za-z0-9]{20}\b'''
+keywords = ["baidu", "bce", "access_key", "accesskey", "ak"]
+
+[[rules]]
+id = "qiniu-access-key"
+description = "Qiniu access key"
+regex = '''\b[A-Za-z0-9_-]{40}\b'''
+keywords = ["qiniu", "access_key", "secret_key", "bucket"]
+
+[[rules]]
+id = "ucloud-public-key"
+description = "UCloud public key"
+regex = '''\b(?:UCLOUD|UCloud)[0-9A-Za-z_-]{20,}\b'''
+keywords = ["ucloud", "public_key", "private_key"]
+
+[[rules]]
+id = "jdcloud-access-key"
+description = "JD Cloud access key ID"
+regex = '''\bJDC_[A-Z0-9]{20,}\b'''
+keywords = ["JDC_", "jdcloud", "access_key"]
+
+[[rules]]
+id = "generic-cloud-secret-assignment"
+description = "Generic cloud credential assignment"
+regex = '''(?i)\b(?:access[_-]?key[_-]?secret|secret[_-]?access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|api[_-]?key|app[_-]?secret|security[_-]?token)\b\s*[:=]\s*["'][A-Za-z0-9_./+=:@-]{16,}["']'''
+keywords = ["secret", "access_key", "api_key", "client_secret", "security_token"]
+
+[[allowlists]]
+description = "Documentation placeholders and non-secret examples"
+paths = [
+  '''devops/aliyun-oss/SKILL\.md''',
+  '''workflows/photo-and-upload/SKILL\.md''',
+  '''workflows/record-and-upload/SKILL\.md''',
+  '''workflows/odin-order-approval/references/opa-http-protocol\.md''',
+]
+regexes = [
+  '''<access_key_id>''',
+  '''<access_key_secret>''',
+  '''<ram_role_arn>''',
+  '''<bucket>''',
+  '''STS\.xxx\.\.\.''',
+  '''X-Ips-Token: <IPS_SESSION_VALUE>''',
+  '''X-Ips-Token: IPS_xxx\.\.\.''',
+]
